@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教育活�动跟踪系统</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 500px;
+            width: 90%;
+        }
+        
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 28px;
+        }
+        
+        .subtitle {
+            color: #666;
+            margin-bottom: 30px;
+            font-size: 14px;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        input, select, textarea {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e1e1;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus, select:focus, textarea:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+        
+        button {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+        }
+        
+        .features {
+            margin-top: 30px;
+            padding-top: 20px;
+            border-top: 1px solid #e1e1e1;
+        }
+        
+        .features h3 {
+            color: #333;
+            margin-bottom: 15px;
+            font-size: 16px;
+        }
+        
+        .feature-list {
+            list-style: none;
+        }
+        
+        .feature-list li {
+            padding: 8px 0;
+            color: #666;
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+        }
+        
+        .feature-list li::before {
+            content: "✓";
+            color: #667eea;
+            margin-right: 10px;
+            font-weight: bold;
+        }
+        
+        .dashboard-link {
+            display: inline-block;
+            margin-top: 20px;
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 500;
+        }
+        
+        .dashboard-link:hover {
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>教育活�动跟踪系统</h1>
+        <p class="subtitle">Structured Data Management System for Educational Activity Tracking</p>
+        
+        <form id="profileForm">
+            <div class="form-group">
+                <label for="profileName">档案名称</label>
+                <input type="text" id="profileName" placeholder="输入档案名称" required>
+            </div>
+            
+            <div class="form-group">
+                <label for="profileDesc">描述（可选）</label>
+                <textarea id="profileDesc" rows="3" placeholder="输入档案描述"></textarea>
+            </div>
+            
+            <button type="submit">创建档案</button>
+        </form>
+        
+        <div class="features">
+            <h3>系统功能</h3>
+            <ul class="feature-list">
+                <li>每日记录与跟踪</li>
+                <li>活动管理与分析</li>
+                <li>模板系统</li>
+                <li>报告生成</li>
+                <li>数据可视化</li>
+            </ul>
+        </div>
+        
+        <a href="/dashboard" class="dashboard-link">→ 进入仪表板</a>
+    </div>
+    
+    <script>
+        document.getElementById('profileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const name = document.getElementById('profileName').value;
+            const description = document.getElementById('profileDesc').value;
+            
+            try {
+                const response = await fetch('/api/profiles', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        description: description
+                    })
+                });
+                
+                if (response.ok) {
+                    alert('档案创建成功！');
+                    document.getElementById('profileName').value = '';
+                    document.getElementById('profileDesc').value = '';
+                    window.location.href = '/dashboard';
+                } else {
+                    alert('创建失败，请重试');
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                alert('发生错误，请重试');
+            }
+        });
+    </script>
+</body>
+</html>
