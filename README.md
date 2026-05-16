@@ -9,7 +9,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
-[![GitHub stars](https://img.shields.io/github/stars/LiYuKun95/caretrack?style=social)](https://github.com/LiYuKun95/caretrack/stargazers)
+[![Gitee stars](https://img.shields.io/badge/Gitee-Star-red?style=social)](https://gitee.com/caretrack/caretrack/stargazers)
 
 </div>
 
@@ -96,7 +96,7 @@ CareTrack is an open-source public welfare project for Long-Term Growth Support 
 ### Quick Start
 
 ```bash
-git clone https://github.com/LiYuKun95/caretrack.git
+git clone https://gitee.com/caretrack/caretrack.git
 cd caretrack
 docker-compose up -d
 ```
