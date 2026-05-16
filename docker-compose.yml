@@ -8,15 +8,21 @@ services:
     container_name: caretrack-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_USER: caretrack
-      POSTGRES_PASSWORD: caretrack
-      POSTGRES_DB: caretrack
+      POSTGRES_USER: ${POSTGRES_USER:-caretrack}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-caretrack}
+      POSTGRES_DB: ${POSTGRES_DB:-caretrack}
     ports:
-      - "5433:5432"
+      - "${POSTGRES_LOCAL_PORT:-5433}:5432"
     volumes:
       - ./data/postgres:/var/lib/postgresql/data
+      - ./docker/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     networks:
       - caretrack-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-caretrack} -d ${POSTGRES_DB:-caretrack}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # Redis 缓存和消息队列
   redis:
@@ -24,11 +30,16 @@ services:
     container_name: caretrack-redis
     restart: unless-stopped
     ports:
-      - "6380:6379"
+      - "${REDIS_LOCAL_PORT:-6380}:6379"
     volumes:
       - ./data/redis:/data
     networks:
       - caretrack-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   # OpenWebUI - Web 界面
   openwebui:
@@ -36,12 +47,15 @@ services:
     container_name: caretrack-openwebui
     restart: unless-stopped
     ports:
-      - "3000:8080"
+      - "${WEBUI_LOCAL_PORT:-3000}:8080"
     environment:
-      - WEBUI_NAME=CareTrack
-      - WEBUI_URL=http://192.168.100.145:3000
+      - WEBUI_NAME=${WEBUI_NAME:-CareTrack}
+      - WEBUI_URL=${WEBUI_URL:-http://localhost:3000}
     volumes:
       - ./data/openwebui:/app/backend/data
+    depends_on:
+      postgres:
+        condition: service_healthy
     networks:
       - caretrack-network
 
@@ -51,21 +65,23 @@ services:
     container_name: caretrack-n8n
     restart: unless-stopped
     ports:
-      - "5678:5678"
+      - "${N8N_LOCAL_PORT:-5678}:5678"
     environment:
-      - N8N_HOST=0.0.0.0
-      - N8N_PORT=5678
-      - N8N_PROTOCOL=http
-      - NODE_ENV=production
-      - WEBHOOK_URL=http://192.168.100.145:5678/
-      - GENERIC_TIMEZONE=Asia/Shanghai
-      - N8N_SECURE_COOKIE=false
-      - N8N_DISABLE_PRODUCTION_MAIN_PROMPT=true
+      - N8N_HOST=${N8N_HOST:-0.0.0.0}
+      - N8N_PORT=${N8N_PORT:-5678}
+      - N8N_PROTOCOL=${N8N_PROTOCOL:-http}
+      - NODE_ENV=${NODE_ENV:-production}
+      - WEBHOOK_URL=${N8N_WEBHOOK_URL:-http://localhost:5678/}
+      - GENERIC_TIMEZONE=${GENERIC_TIMEZONE:-Asia/Shanghai}
+      - N8N_SECURE_COOKIE=${N8N_SECURE_COOKIE:-false}
+      - N8N_DISABLE_PRODUCTION_MAIN_PROMPT=${N8N_DISABLE_PRODUCTION_MAIN_PROMPT:-true}
     volumes:
       - ./data/n8n:/home/node/.n8n
     depends_on:
-      - postgres
-      - redis
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
     networks:
       - caretrack-network
 
