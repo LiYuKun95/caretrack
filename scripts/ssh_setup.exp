@@ -1,0 +1,22 @@
+#!/usr/bin/env expect
+
+set timeout 30
+set password "xsb654321"
+set pubkey "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPJeqcQVs/+qF8D9cK0gAa8RFqdYna+k++ecriMcZxLg xsb-user-debian"
+
+spawn ssh -o StrictHostKeyChecking=no xsb-user@100.112.67.31
+
+expect {
+    "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    "#" {
+        send "mkdir -p ~/.ssh && echo '$pubkey' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo 'Public key added successfully'\r"
+    }
+    "$ " {
+        send "mkdir -p ~/.ssh && echo '$pubkey' >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys && echo 'Public key added successfully'\r"
+    }
+}
+
+expect eof

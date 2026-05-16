@@ -1,0 +1,25 @@
+#!/usr/bin/expect -f
+
+set timeout 30
+set host "192.168.100.120"
+set user "liyukun1999"
+set password "123456"
+
+# 启动 SSH 连接
+spawn ssh-copy-id -i ~/.ssh/id_ed25519.pub $user@$host
+
+# 等待提示输入密码
+expect {
+    -re "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    -re "continue connecting" {
+        send "yes\r"
+        exp_continue
+    }
+    eof
+}
+
+# 等待完成
+sleep 5

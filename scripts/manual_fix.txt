@@ -1,0 +1,197 @@
+
+===============================================================================
+                    CareTrack 完整诊断与修复步骤 (手动版)
+===============================================================================
+
+0. SSH登录到服务器
+===============================================================================
+ssh liyukun1999@192.168.100.120
+密码: -267<=EGHZco
+
+1. 基础信息检查
+===============================================================================
+hostname
+ip -4 addr show
+docker ps -a
+
+2. 进入项目目录
+===============================================================================
+cd ~/caretrack
+
+3. 停止所有服务
+===============================================================================
+docker compose down
+
+4. 备份现有配置
+===============================================================================
+if [ -f docker-compose.yml ]; then
+    cp docker-compose.yml docker-compose.yml.backup
+fi
+
+5. 创建全新的正确配置
+===============================================================================
+cat > docker-compose.yml << 'EOF'
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: caretrack-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: caretrack
+      POSTGRES_PASSWORD: caretrack123
+      POSTGRES_DB: caretrack
+    ports:
+      - "0.0.0.0:5433:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - caretrack-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U caretrack"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: caretrack-redis
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:6380:6379"
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - caretrack-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: caretrack-openwebui
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:3000:8080"
+    environment:
+      - WEBUI_NAME=CareTrack
+      - WEBUI_URL=http://192.168.100.120:3000
+      - DATABASE_URL=postgresql://caretrack:caretrack123@postgres:5432/caretrack
+    volumes:
+      - ./data/openwebui:/app/backend/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - caretrack-network
+
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: caretrack-n8n
+    restart: unless-stopped
+    ports:
+      - "0.0.0.0:5678:5678"
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://192.168.100.120:5678/
+      - GENERIC_TIMEZONE=Asia/Shanghai
+      - N8N_SECURE_COOKIE=false
+      - N8N_DISABLE_PRODUCTION_MAIN_PROMPT=true
+    volumes:
+      - ./data/n8n:/home/node/.n8n
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - caretrack-network
+
+networks:
+  caretrack-network:
+    driver: bridge
+EOF
+
+6. 创建数据目录
+===============================================================================
+mkdir -p data/postgres data/redis data/openwebui data/n8n
+chmod -R 755 data
+
+7. 清理旧资源
+===============================================================================
+docker network rm caretrack-network 2>/dev/null
+docker volume prune -f 2>/dev/null
+
+8. 启动服务
+===============================================================================
+docker compose up -d --build
+
+9. 等待服务启动 (45秒)
+===============================================================================
+sleep 45
+
+10. 检查防火墙
+===============================================================================
+# firewalld
+if command -v firewall-cmd &>/dev/null && sudo firewall-cmd --state &>/dev/null; then
+    sudo firewall-cmd --permanent --add-port=3000/tcp
+    sudo firewall-cmd --permanent --add-port=5678/tcp
+    sudo firewall-cmd --permanent --add-port=5433/tcp
+    sudo firewall-cmd --permanent --add-port=6380/tcp
+    sudo firewall-cmd --reload
+fi
+
+# ufw
+if command -v ufw &>/dev/null; then
+    sudo ufw allow 3000/tcp
+    sudo ufw allow 5678/tcp
+    sudo ufw allow 5433/tcp
+    sudo ufw allow 6380/tcp
+fi
+
+11. 添加临时iptables规则
+===============================================================================
+sudo iptables -I INPUT -p tcp --dport 3000 -j ACCEPT 2>/dev/null
+sudo iptables -I INPUT -p tcp --dport 5678 -j ACCEPT 2>/dev/null
+
+12. 检查服务状态
+===============================================================================
+docker ps -a
+docker compose ps
+
+13. 本地测试访问
+===============================================================================
+# 如果安装了curl
+if command -v curl &>/dev/null; then
+    curl -I http://localhost:5678
+    curl -I http://localhost:3000
+fi
+
+14. 查看容器日志
+===============================================================================
+echo "--- n8n logs ---"
+docker logs caretrack-n8n --tail 30
+echo ""
+echo "--- OpenWebUI logs ---"
+docker logs caretrack-openwebui --tail 30
+
+15. 查看端口绑定
+===============================================================================
+docker inspect caretrack-n8n | grep -A 10 "Ports"
+docker inspect caretrack-openwebui | grep -A 10 "Ports"
+
+16. 检查系统端口监听
+===============================================================================
+ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null
+
+===============================================================================
+完成后访问:
+  OpenWebUI: http://192.168.100.120:3000
+  n8n:       http://192.168.100.120:5678
+===============================================================================

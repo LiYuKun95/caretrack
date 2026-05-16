@@ -1,0 +1,151 @@
+#!/usr/bin/expect -f
+
+set timeout 60
+set server "192.168.100.120"
+set user "liyukun1999"
+set password "-267<=EGHZco"
+
+puts "========================================"
+puts "  CareTrack 自动部署脚本"
+puts "========================================"
+puts ""
+
+# 1. 连接并创建目录
+puts "\[1/5\] 连接服务器..."
+spawn ssh -o StrictHostKeyChecking=no $user@$server
+
+expect {
+    -re "password:" {
+        send "$password\r"
+        exp_continue
+    }
+    -re "\\\$ " {
+        send "mkdir -p caretrack && cd caretrack && pwd\r"
+    }
+}
+
+# 2. 创建 docker-compose.yml
+puts ""
+puts "\[2/5\] 创建 docker-compose.yml..."
+
+send "cat > docker-compose.yml << 'ENDOFFILE'\r"
+send "version: '3.8'\r"
+send "\r"
+send "services:\r"
+send "  postgres:\r"
+send "    image: postgres:15-alpine\r"
+send "    container_name: caretrack-postgres\r"
+send "    restart: unless-stopped\r"
+send "    environment:\r"
+send "      POSTGRES_USER: caretrack\r"
+send "      POSTGRES_PASSWORD: caretrack123\r"
+send "      POSTGRES_DB: caretrack\r"
+send "    ports:\r"
+send "      - \"5433:5432\"\r"
+send "    volumes:\r"
+send "      - ./data/postgres:/var/lib/postgresql/data\r"
+send "    networks:\r"
+send "      - caretrack-network\r"
+send "\r"
+send "  redis:\r"
+send "    image: redis:7-alpine\r"
+send "    container_name: caretrack-redis\r"
+send "    restart: unless-stopped\r"
+send "    ports:\r"
+send "      - \"6380:6379\"\r"
+send "    volumes:\r"
+send "      - ./data/redis:/data\r"
+send "    networks:\r"
+send "      - caretrack-network\r"
+send "\r"
+send "  openwebui:\r"
+send "    image: ghcr.io/open-webui/open-webui:main\r"
+send "    container_name: caretrack-openwebui\r"
+send "    restart: unless-stopped\r"
+send "    ports:\r"
+send "      - \"3000:8080\"\r"
+send "    environment:\r"
+send "      - WEBUI_NAME=CareTrack\r"
+send "      - WEBUI_URL=http://192.168.100.120:3000\r"
+send "      - DATABASE_URL=postgresql://caretrack:caretrack123@postgres:5432/caretrack\r"
+send "    volumes:\r"
+send "      - ./data/openwebui:/app/backend/data\r"
+send "    depends_on:\r"
+send "      - postgres\r"
+send "    networks:\r"
+send "      - caretrack-network\r"
+send "\r"
+send "  n8n:\r"
+send "    image: n8nio/n8n:latest\r"
+send "    container_name: caretrack-n8n\r"
+send "    restart: unless-stopped\r"
+send "    ports:\r"
+send "      - \"5678:5678\"\r"
+send "    environment:\r"
+send "      - N8N_HOST=0.0.0.0\r"
+send "      - N8N_PORT=5678\r"
+send "      - N8N_PROTOCOL=http\r"
+send "      - NODE_ENV=production\r"
+send "      - WEBHOOK_URL=http://192.168.100.120:5678/\r"
+send "      - GENERIC_TIMEZONE=Asia/Shanghai\r"
+send "      - N8N_SECURE_COOKIE=false\r"
+send "      - N8N_DISABLE_PRODUCTION_MAIN_PROMPT=true\r"
+send "    volumes:\r"
+send "      - ./data/n8n:/home/node/.n8n\r"
+send "    depends_on:\r"
+send "      - postgres\r"
+send "      - redis\r"
+send "    networks:\r"
+send "      - caretrack-network\r"
+send "\r"
+send "networks:\r"
+send "  caretrack-network:\r"
+send "    driver: bridge\r"
+send "ENDOFFILE\r"
+
+expect -re "\\\$ "
+
+# 3. 创建数据目录
+puts "\[3/5\] 创建数据目录..."
+send "mkdir -p data/postgres data/redis data/openwebui data/n8n\r"
+expect -re "\\\$ "
+
+# 4. 停止现有容器
+puts "\[4/5\] 停止现有容器..."
+send "docker compose down 2>/dev/null\r"
+sleep 2
+expect -re "\\\$ "
+
+# 5. 启动服务
+puts "\[5/5\] 启动所有服务..."
+send "docker compose up -d\r"
+expect -re "\\\$ "
+
+# 等待启动
+puts ""
+puts "等待服务启动 (30秒)..."
+sleep 30
+
+# 检查状态
+puts ""
+puts "========================================"
+puts "  部署状态"
+puts "========================================"
+send "docker ps -a\r"
+expect -re "\\\$ "
+
+puts ""
+puts "========================================"
+puts "  访问地址"
+puts "========================================"
+puts ""
+puts "OpenWebUI: http://192.168.100.120:3000"
+puts "n8n:       http://192.168.100.120:5678"
+puts ""
+puts "========================================"
+puts "  部署完成!"
+puts "========================================"
+
+# 退出
+send "exit\r"
+expect eof

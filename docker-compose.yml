@@ -1,0 +1,94 @@
+
+version: '3.8'
+
+services:
+  # PostgreSQL 数据库
+  postgres:
+    image: postgres:15-alpine
+    container_name: caretrack-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: caretrack
+      POSTGRES_PASSWORD: caretrack
+      POSTGRES_DB: caretrack
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./data/postgres:/var/lib/postgresql/data
+    networks:
+      - caretrack-network
+
+  # Redis 缓存和消息队列
+  redis:
+    image: redis:7-alpine
+    container_name: caretrack-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    volumes:
+      - ./data/redis:/data
+    networks:
+      - caretrack-network
+
+  # OpenWebUI - Web 界面
+  openwebui:
+    image: ghcr.io/open-webui/open-webui:main
+    container_name: caretrack-openwebui
+    restart: unless-stopped
+    ports:
+      - "3000:8080"
+    environment:
+      - WEBUI_NAME=CareTrack
+      - WEBUI_URL=http://192.168.100.145:3000
+    volumes:
+      - ./data/openwebui:/app/backend/data
+    networks:
+      - caretrack-network
+
+  # n8n - 工作流引擎
+  n8n:
+    image: n8nio/n8n:latest
+    container_name: caretrack-n8n
+    restart: unless-stopped
+    ports:
+      - "5678:5678"
+    environment:
+      - N8N_HOST=0.0.0.0
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - NODE_ENV=production
+      - WEBHOOK_URL=http://192.168.100.145:5678/
+      - GENERIC_TIMEZONE=Asia/Shanghai
+      - N8N_SECURE_COOKIE=false
+      - N8N_DISABLE_PRODUCTION_MAIN_PROMPT=true
+    volumes:
+      - ./data/n8n:/home/node/.n8n
+    depends_on:
+      - postgres
+      - redis
+    networks:
+      - caretrack-network
+
+  # Ollama - 本地 LLM (可选，取消注释启用)
+  # ollama:
+  #   image: ollama/ollama:latest
+  #   container_name: caretrack-ollama
+  #   restart: unless-stopped
+  #   ports:
+  #     - "11434:11434"
+  #   volumes:
+  #     - ./data/ollama:/root/.ollama
+  #   networks:
+  #     - caretrack-network
+  #   deploy:
+  #     resources:
+  #       reservations:
+  #         devices:
+  #           - driver: nvidia
+  #             count: 1
+  #             capabilities: [gpu]
+
+networks:
+  caretrack-network:
+    driver: bridge
+
