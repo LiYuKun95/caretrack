@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>冲动控制测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #EF4444, #F87171); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-header h1 { font-size: 1.3rem; color: #111827; }
+    .stats { display: flex; gap: 20px; }
+    .stat { text-align: center; }
+    .stat-value { font-size: 1.3rem; font-weight: bold; color: #EF4444; }
+    .stat-label { font-size: 0.7rem; color: #6B7280; }
+    .game-area {
+      min-height: 450px; background: white; border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1); display: flex;
+      flex-direction: column; align-items: center; justify-content: center;
+    }
+    .signal {
+      width: 200px; height: 200px; border-radius: 50%; transition: all 0.2s;
+      display: flex; align-items: center; justify-content: center; font-size: 4rem;
+    }
+    .signal.waiting { background: #9CA3AF; }
+    .signal.go { background: #22C55E; cursor: pointer; }
+    .signal.go:hover { transform: scale(1.05); }
+    .signal.nogo { background: #EF4444; }
+    .instructions {
+      margin-top: 30px; padding: 20px; background: #F3F4F6; border-radius: 12px; max-width: 500px;
+    }
+    .instructions h3 { margin-bottom: 10px; color: #111827; }
+    .instructions p { color: #6B7280; font-size: 0.9rem; line-height: 1.6; }
+    .result-grid {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; max-width: 400px;
+    }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; text-align: center; }
+    .result-item .label { font-size: 0.8rem; color: #6B7280; }
+    .result-item .value { font-size: 1.5rem; font-weight: bold; color: #111827; }
+    .controls { margin-top: 20px; text-align: center; }
+    .btn { background: white; color: #EF4444; border: none; padding: 12px 25px; border-radius: 10px; font-size: 1rem; cursor: pointer; }
+    .btn:hover { background: #FEE2E2; }
+    .btn-primary { background: #EF4444; color: white; }
+    .btn-primary:hover { background: #DC2626; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; max-width: 450px; }
+    .overlay-card h2 { margin-bottom: 20px; color: #111827; }
+    .score-display { font-size: 3rem; font-weight: bold; color: #EF4444; margin: 20px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>🚦 冲动控制测试</h1>
+      <div class="stats">
+        <div class="stat"><div class="stat-value" id="goCorrect">0</div><div class="stat-label">正确Go</div></div>
+        <div class="stat"><div class="stat-value" id="nogoCorrect">0</div><div class="stat-label">正确No-Go</div></div>
+        <div class="stat"><div class="stat-value" id="errors">0</div><div class="stat-label">错误</div></div>
+      </div>
+    </div>
+    
+    <div class="game-area" id="gameArea">
+      <div class="signal waiting" id="signal">🚦</div>
+      <div class="instructions">
+        <h3>游戏规则</h3>
+        <p>
+          <strong style="color:#22C55E">绿灯亮起 → 点击！</strong><br>
+          <strong style="color:#EF4444">红灯亮起 → 不要点击！</strong>
+        </p>
+      </div>
+    </div>
+    
+    <div class="controls">
+      <button class="btn" id="startBtn" onclick="startGame()">开始测试</button>
+      <button class="btn" onclick="exitGame()">退出</button>
+    </div>
+  </div>
+  
+  <div class="overlay" id="startOverlay">
+    <div class="overlay-card">
+      <h2>🚦 冲动控制测试</h2>
+      <p style="color:#6B7280; margin-bottom:20px;">
+        测试你的自我控制能力！<br>
+        当看到<strong style="color:#22C55E">绿灯</strong>时快速点击！<br>
+        当看到<strong style="color:#EF4444">红灯</strong>时绝对不要点击！
+      </p>
+      <button class="btn btn-primary" onclick="beginTest()">准备好了！</button>
+    </div>
+  </div>
+  
+  <div class="overlay" id="resultOverlay">
+    <div class="overlay-card">
+      <h2>测试完成！</h2>
+      <div class="score-display" id="finalScore">0</div>
+      <p style="color:#6B7280;">冲动控制得分</p>
+      <div class="result-grid">
+        <div class="result-item"><div class="label">正确Go</div><div class="value" id="resGoCorrect">0</div></div>
+        <div class="result-item"><div class="label">正确No-Go</div><div class="value" id="resNogoCorrect">0</div></div>
+        <div class="result-item"><div class="label">错误点击(冲动)</div><div class="value" id="resCommissionErrors">0</div></div>
+        <div class="result-item"><div class="label">漏做(抑制失败)</div><div class="value" id="resOmissionErrors">0</div></div>
+      </div>
+      <button class="btn btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    
+    const config = { goTrials: 20, nogoTrials: 10, signalDuration: 600 };
+    let state = {
+      childId: null,
+      isRunning: false,
+      goCorrect: 0, nogoCorrect: 0,
+      commissionErrors: 0, omissionErrors: 0,
+      totalGo: 0, totalNogo: 0,
+      currentTrial: 0, totalTrials: 30,
+      timeout: null, startTime: null
+    };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    document.getElementById('startOverlay').style.display = 'flex';
+    
+    function beginTest() {
+      document.getElementById('startOverlay').style.display = 'none';
+      document.getElementById('startBtn').style.display = 'none';
+      state.startTime = Date.now();
+      nextTrial();
+    }
+    
+    function startGame() {
+      document.getElementById('startOverlay').style.display = 'flex';
+    }
+    
+    function nextTrial() {
+      if (!state.isRunning && state.startTime) state.isRunning = true;
+      if (state.currentTrial >= state.totalTrials) { endGame(); return; }
+      
+      const signal = document.getElementById('signal');
+      signal.className = 'signal waiting';
+      signal.textContent = '🚦';
+      signal.onclick = null;
+      
+      const isi = 1000 + Math.random() * 1500; // 1-2.5秒间隔
+      state.timeout = setTimeout(() => {
+        // 70% Go, 30% No-Go
+        const isGo = Math.random() < 0.7;
+        
+        if (isGo) {
+          state.totalGo++;
+          signal.className = 'signal go';
+          signal.textContent = '🟢';
+          signal.onclick = () => handleGoClick();
+          state.timeout = setTimeout(() => {
+            if (signal.className.includes('go')) {
+              state.omissionErrors++;
+              updateStats();
+            }
+            state.currentTrial++;
+            nextTrial();
+          }, config.signalDuration + 200);
+        } else {
+          state.totalNogo++;
+          signal.className = 'signal nogo';
+          signal.textContent = '🔴';
+          state.timeout = setTimeout(() => {
+            state.nogoCorrect++;
+            updateStats();
+            state.currentTrial++;
+            nextTrial();
+          }, config.signalDuration + 500);
+        }
+      }, isi);
+    }
+    
+    function handleGoClick() {
+      clearTimeout(state.timeout);
+      const signal = document.getElementById('signal');
+      if (signal.className.includes('go')) {
+        state.goCorrect++;
+        signal.className = 'signal waiting';
+        signal.textContent = '✓';
+        signal.onclick = null;
+      }
+      updateStats();
+      state.currentTrial++;
+      setTimeout(nextTrial, 500);
+    }
+    
+    // 防止在No-Go时误点
+    document.getElementById('signal').addEventListener('click', (e) => {
+      const signal = document.getElementById('signal');
+      if (signal.className.includes('nogo')) {
+        e.stopPropagation();
+        clearTimeout(state.timeout);
+        state.commissionErrors++;
+        signal.className = 'signal waiting';
+        signal.textContent = '✗';
+        signal.onclick = null;
+        updateStats();
+        state.currentTrial++;
+        setTimeout(nextTrial, 800);
+      }
+    });
+    
+    function updateStats() {
+      document.getElementById('goCorrect').textContent = state.goCorrect;
+      document.getElementById('nogoCorrect').textContent = state.nogoCorrect;
+      document.getElementById('errors').textContent = state.commissionErrors + state.omissionErrors;
+    }
+    
+    function endGame() {
+      state.isRunning = false;
+      clearTimeout(state.timeout);
+      
+      const commissionErrorRate = state.totalNogo > 0 ? state.commissionErrors / state.totalNogo : 0;
+      const omissionErrorRate = state.totalGo > 0 ? state.omissionErrors / state.totalGo : 0;
+      const score = Math.round((state.goCorrect + state.nogoCorrect) * 3 - (state.commissionErrors + state.omissionErrors) * 5);
+      
+      document.getElementById('resGoCorrect').textContent = state.goCorrect;
+      document.getElementById('resNogoCorrect').textContent = state.nogoCorrect;
+      document.getElementById('resCommissionErrors').textContent = state.commissionErrors;
+      document.getElementById('resOmissionErrors').textContent = state.omissionErrors;
+      document.getElementById('finalScore').textContent = Math.max(0, score);
+      document.getElementById('resultOverlay').style.display = 'flex';
+      
+      state.commissionErrorRate = commissionErrorRate;
+      state.omissionErrorRate = omissionErrorRate;
+      state.score = Math.max(0, score);
+      state.duration = Date.now() - state.startTime;
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'go_nogo',
+            score: { total: state.score, goCorrect: state.goCorrect, nogoCorrect: state.nogoCorrect },
+            metrics: {
+              commissionErrorRate: state.commissionErrorRate.toFixed(3),
+              omissionErrorRate: state.omissionErrorRate.toFixed(3),
+              totalGo: state.totalGo,
+              totalNogo: state.totalNogo,
+              commissionErrors: state.commissionErrors,
+              omissionErrors: state.omissionErrors,
+              duration_ms: state.duration,
+              completed: true
+            },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    function exitGame() {
+      if (confirm('确定退出？')) window.location.href = '/games/index.html';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>模式识别 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #3B82F6, #60A5FA); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header { display: flex; justify-content: space-between; padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px; }
+    .game-area { background: white; border-radius: 16px; padding: 30px; text-align: center; }
+    .pattern-display { display: flex; gap: 10px; justify-content: center; margin: 20px 0; flex-wrap: wrap; }
+    .pattern-item { width: 60px; height: 60px; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+    .pattern-item.target { background: #DBEAFE; }
+    .pattern-item.question { background: #FEF3C7; border: 3px dashed #F59E0B; }
+    .options { display: flex; gap: 15px; justify-content: center; margin-top: 30px; flex-wrap: wrap; }
+    .option { width: 70px; height: 70px; border: 3px solid #E5E7EB; border-radius: 12px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; font-size: 2.5rem; }
+    .option:hover { border-color: #3B82F6; background: #DBEAFE; transform: scale(1.1); }
+    .option.correct { background: #D1FAE5; border-color: #10B981; }
+    .option.wrong { background: #FEE2E2; border-color: #EF4444; }
+    .feedback { margin-top: 20px; padding: 15px; border-radius: 10px; font-size: 1.1rem; display: none; }
+    .feedback.correct { background: #D1FAE5; color: #065F46; display: block; }
+    .feedback.wrong { background: #FEE2E2; color: #991B1B; display: block; }
+    .progress { color: #6B7280; margin-top: 20px; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; }
+    .btn-primary { background: #3B82F6; color: white; border: none; padding: 15px 35px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>🔮 模式识别</h1>
+      <span id="progress">1/10</span>
+    </div>
+    
+    <div class="game-area">
+      <p style="color:#6B7280;">找出图形的规律，预测下一个是什么？</p>
+      <div class="pattern-display" id="patternDisplay"></div>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="progress">正确: <span id="correct">0</span> | 用时: <span id="time">0</span>s</div>
+    </div>
+  </div>
+  
+  <div class="overlay" id="resultOverlay">
+    <div class="overlay-card">
+      <h2>测试完成！</h2>
+      <div class="result-grid">
+        <div class="result-item"><div>正确数</div><div style="font-size:1.5rem;font-weight:bold;" id="finalCorrect">0</div></div>
+        <div class="result-item"><div>准确率</div><div style="font-size:1.5rem;font-weight:bold;" id="finalAccuracy">0%</div></div>
+      </div>
+      <button class="btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    const SHAPES = ['🔺', '🔴', '🟢', '⭐', '🔵', '❤️'];
+    const PATTERNS = ['repeat', 'alternate', '递增', '递减'];
+    
+    let state = { childId: null, currentTrial: 0, totalTrials: 10, correct: 0, startTrialTime: null, responseTimes: [], answered: false };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    function generatePattern() {
+      const patternType = PATTERNS[Math.floor(Math.random() * PATTERNS.length)];
+      const len = 4;
+      let pattern = [], answer, options;
+      
+      switch(patternType) {
+        case 'repeat':
+          const base = [SHAPES[Math.floor(Math.random() * SHAPES.length)], SHAPES[Math.floor(Math.random() * SHAPES.length)]];
+          for (let i = 0; i < len; i++) pattern.push(base[i % 2]);
+          answer = base[0];
+          break;
+        case 'alternate':
+          const seq = [SHAPES[Math.floor(Math.random() * SHAPES.length)], SHAPES[Math.floor(Math.random() * SHAPES.length)], SHAPES[Math.floor(Math.random() * SHAPES.length)]];
+          pattern = seq;
+          answer = SHAPES[(SHAPES.indexOf(seq[2]) + 1) % SHAPES.length];
+          break;
+        case '递增':
+          const incBase = Math.floor(Math.random() * 3);
+          pattern = [incBase, incBase + 1, incBase + 2].map(i => SHAPES[i % SHAPES.length]);
+          answer = SHAPES[(incBase + 3) % SHAPES.length];
+          break;
+        case '递减':
+          const decBase = Math.floor(Math.random() * 3) + 3;
+          pattern = [decBase, decBase - 1, decBase - 2].map(i => SHAPES[i % SHAPES.length]);
+          answer = SHAPES[(decBase - 3 + SHAPES.length) % SHAPES.length];
+          break;
+      }
+      
+      options = shuffle([answer, ...SHAPES.filter(s => s !== answer).slice(0, 3)]);
+      return { pattern, answer, options };
+    }
+    
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+    
+    function nextTrial() {
+      if (state.currentTrial >= state.totalTrials) { showResults(); return; }
+      state.answered = false;
+      document.getElementById('progress').textContent = `${state.currentTrial + 1}/${state.totalTrials}`;
+      document.getElementById('feedback').style.display = 'none';
+      state.startTrialTime = Date.now();
+      
+      const { pattern, answer, options } = generatePattern();
+      state.currentAnswer = answer;
+      
+      document.getElementById('patternDisplay').innerHTML = pattern.map(p => 
+        `<div class="pattern-item target">${p}</div>`
+      ).join('') + '<div class="pattern-item question">?</div>';
+      
+      document.getElementById('options').innerHTML = options.map(o => 
+        `<div class="option" onclick="selectOption('${o}')">${o}</div>`
+      ).join('');
+    }
+    
+    function selectOption(selected) {
+      if (state.answered) return;
+      state.answered = true;
+      
+      const responseTime = Date.now() - state.startTrialTime;
+      state.responseTimes.push(responseTime);
+      
+      const isCorrect = selected === state.currentAnswer;
+      if (isCorrect) state.correct++;
+      
+      document.getElementById('correct').textContent = state.correct;
+      document.getElementById('time').textContent = Math.round(responseTime / 1000);
+      
+      const options = document.querySelectorAll('.option');
+      options.forEach(opt => {
+        if (opt.textContent === selected) {
+          opt.classList.add(isCorrect ? 'correct' : 'wrong');
+        }
+        if (!isCorrect && opt.textContent === state.currentAnswer) {
+          opt.classList.add('correct');
+        }
+        opt.onclick = null;
+      });
+      
+      const feedback = document.getElementById('feedback');
+      feedback.className = 'feedback ' + (isCorrect ? 'correct' : 'wrong');
+      feedback.textContent = isCorrect ? `正确！${Math.round(responseTime / 1000)}秒` : '不对...';
+      
+      state.currentTrial++;
+      setTimeout(nextTrial, 1500);
+    }
+    
+    function showResults() {
+      const avgResponseTime = state.responseTimes.reduce((a, b) => a + b, 0) / state.responseTimes.length;
+      document.getElementById('finalCorrect').textContent = state.correct;
+      document.getElementById('finalAccuracy').textContent = Math.round(state.correct / state.totalTrials * 100) + '%';
+      document.getElementById('resultOverlay').style.display = 'flex';
+      
+      state.avgResponseTime = avgResponseTime;
+      state.accuracy = state.correct / state.totalTrials;
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'pattern_recognition',
+            score: { total: state.correct, accuracy: state.accuracy.toFixed(2) },
+            metrics: { avgResponseTime: Math.round(state.avgResponseTime), completed: true },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    nextTrial();
+  </script>
+</body>
+</html>

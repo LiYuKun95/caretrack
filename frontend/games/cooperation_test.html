@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>合作测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #10B981, #34D399); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header { display: flex; justify-content: space-between; padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px; }
+    .game-area { background: white; border-radius: 16px; padding: 30px; min-height: 400px; }
+    .partner { text-align: center; padding: 15px; background: #E5E7EB; border-radius: 12px; margin-bottom: 20px; }
+    .partner .emoji { font-size: 3rem; }
+    .partner .message { color: #6B7280; margin-top: 5px; }
+    .puzzle-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; max-width: 250px; margin: 0 auto; }
+    .puzzle-piece { aspect-ratio: 1; border-radius: 10px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; font-size: 2rem; }
+    .puzzle-piece:hover:not(.placed) { transform: scale(1.05); }
+    .puzzle-piece.empty { background: #F3F4F6; cursor: default; }
+    .puzzle-piece.placed { background: #D1FAE5; cursor: default; }
+    .puzzle-piece.wrong { background: #FEE2E2; }
+    .moves { text-align: center; color: #6B7280; margin-top: 20px; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; }
+    .btn-primary { background: #10B981; color: white; border: none; padding: 15px 35px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>👫 合作测试</h1>
+      <span id="status">回合 1/6</span>
+    </div>
+    
+    <div class="game-area" id="gameArea">
+      <div class="partner">
+        <div class="emoji" id="partnerEmoji">🤖</div>
+        <div class="message" id="partnerMessage">你好！我是你的伙伴，一起完成拼图吧！</div>
+      </div>
+      <div class="puzzle-grid" id="puzzleGrid"></div>
+      <div class="moves">步数: <span id="moves">0</span></div>
+    </div>
+  </div>
+  
+  <div class="overlay" id="resultOverlay">
+    <div class="overlay-card">
+      <h2>🎉 完成！</h2>
+      <div class="result-grid">
+        <div class="result-item"><div>总步数</div><div style="font-size:1.5rem;font-weight:bold;" id="totalMoves">0</div></div>
+        <div class="result-item"><div>合作分数</div><div style="font-size:1.5rem;font-weight:bold;" id="cooperationScore">0</div></div>
+      </div>
+      <button class="btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    const EMOJIS = ['🌟', '❤️', '🔵', '🟢'];
+    
+    let state = { childId: null, currentRound: 1, totalRounds: 6, moves: 0, conflictCount: 0, correctPlacements: 0, startTime: null };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    state.startTime = Date.now();
+    
+    function initRound() {
+      state.moves = 0;
+      document.getElementById('status').textContent = `回合 ${state.currentRound}/${state.totalRounds}`;
+      document.getElementById('moves').textContent = state.moves;
+      document.getElementById('partnerEmoji').textContent = '🤖';
+      document.getElementById('partnerMessage').textContent = '点击拼图来配对！';
+      
+      const shuffled = [...EMOJIS, ...EMOJIS].sort(() => Math.random() - 0.5);
+      document.getElementById('puzzleGrid').innerHTML = shuffled.map((emoji, i) => 
+        `<div class="puzzle-piece empty" data-emoji="${emoji}" data-index="${i}" onclick="clickPiece(this)">?</div>`
+      ).join('');
+    }
+    
+    let selectedPiece = null;
+    
+    function clickPiece(piece) {
+      if (piece.classList.contains('placed') || piece.classList.contains('empty')) return;
+      
+      state.moves++;
+      document.getElementById('moves').textContent = state.moves;
+      
+      if (!selectedPiece) {
+        selectedPiece = piece;
+        piece.style.background = '#DBEAFE';
+      } else {
+        if (selectedPiece.dataset.emoji === piece.dataset.emoji) {
+          selectedPiece.classList.add('placed');
+          piece.classList.add('placed');
+          selectedPiece.textContent = selectedPiece.dataset.emoji;
+          piece.textContent = piece.dataset.emoji;
+          state.correctPlacements++;
+          document.getElementById('partnerEmoji').textContent = '😊';
+          document.getElementById('partnerMessage').textContent = '太棒了！';
+        } else {
+          selectedPiece.classList.add('wrong');
+          piece.classList.add('wrong');
+          state.conflictCount++;
+          document.getElementById('partnerEmoji').textContent = '😕';
+          document.getElementById('partnerMessage').textContent = '再想想...';
+          setTimeout(() => {
+            selectedPiece.classList.remove('wrong');
+            piece.classList.remove('wrong');
+          }, 500);
+        }
+        selectedPiece.style.background = '';
+        selectedPiece = null;
+        
+        // 检查是否完成
+        if (document.querySelectorAll('.puzzle-piece.placed').length === 4) {
+          setTimeout(() => {
+            if (state.currentRound < state.totalRounds) {
+              state.currentRound++;
+              initRound();
+            } else {
+              endGame();
+            }
+          }, 1000);
+        }
+      }
+    }
+    
+    function endGame() {
+      const duration = Date.now() - state.startTime;
+      const cooperationScore = Math.max(0, 100 - state.conflictCount * 10 - state.moves);
+      
+      document.getElementById('totalMoves').textContent = state.moves;
+      document.getElementById('cooperationScore').textContent = cooperationScore;
+      document.getElementById('resultOverlay').style.display = 'flex';
+      
+      state.cooperationScore = cooperationScore;
+      state.duration = duration;
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'cooperation_test',
+            score: { total: state.cooperationScore, moves: state.moves, conflictCount: state.conflictCount },
+            metrics: { duration_ms: state.duration, correctPlacements: state.correctPlacements, completed: true },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    initRound();
+  </script>
+</body>
+</html>

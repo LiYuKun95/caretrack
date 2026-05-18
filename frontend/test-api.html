@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <title>API 连接测试</title>
+  <style>
+    body { font-family: monospace; padding: 2rem; }
+    .success { color: green; }
+    .error { color: red; }
+    pre { background: #f0f0f0; padding: 1rem; border-radius: 4px; }
+  </style>
+</head>
+<body>
+  <h1>API 连接诊断</h1>
+  <div id="results"></div>
+  
+  <script>
+    const results = document.getElementById('results');
+    
+    async function testAPI() {
+      const tests = [
+        { name: '127.0.0.1:3001/api/health', url: 'http://127.0.0.1:3001/api/health' },
+        { name: '127.0.0.1:3001/api/health', url: 'http://127.0.0.1:3001/api/health' },
+        { name: '[::1]:3001/api/health', url: 'http://[::1]:3001/api/health' }
+      ];
+      
+      for (const test of tests) {
+        const div = document.createElement('div');
+        div.innerHTML = `<p>测试: <strong>${test.name}</strong></p>`;
+        
+        try {
+          const start = Date.now();
+          const response = await fetch(test.url);
+          const data = await response.json();
+          const time = Date.now() - start;
+          
+          div.innerHTML += `<p class="success">✅ 成功 (${response.status}) - ${time}ms</p>`;
+          div.innerHTML += `<pre>${JSON.stringify(data, null, 2)}</pre>`;
+        } catch (error) {
+          div.innerHTML += `<p class="error">❌ 失败: ${error.message}</p>`;
+        }
+        
+        div.innerHTML += '<hr>';
+        results.appendChild(div);
+      }
+      
+      // 测试登录
+      const loginDiv = document.createElement('div');
+      loginDiv.innerHTML = '<h2>登录测试</h2>';
+      
+      try {
+        const response = await fetch('http://127.0.0.1:3001/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'admin@caretrack.com', password: 'admin123' })
+        });
+        
+        const data = await response.json();
+        
+        if (response.ok) {
+          loginDiv.innerHTML += `<p class="success">✅ 登录成功!</p>`;
+          loginDiv.innerHTML += `<pre>token: ${data.token.substring(0, 50)}...</pre>`;
+        } else {
+          loginDiv.innerHTML += `<p class="error">❌ 登录失败: ${data.error}</p>`;
+        }
+      } catch (error) {
+        loginDiv.innerHTML += `<p class="error">❌ 请求失败: ${error.message}</p>`;
+      }
+      
+      results.appendChild(loginDiv);
+    }
+    
+    testAPI();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CareTrack - 成长数据追踪系统</title>
+  <style>
+    :root {
+      --primary: #4F46E5;
+      --primary-light: #818CF8;
+      --success: #10B981;
+      --warning: #F59E0B;
+      --danger: #EF4444;
+      --gray-50: #F9FAFB;
+      --gray-100: #F3F4F6;
+      --gray-200: #E5E7EB;
+      --gray-300: #D1D5DB;
+      --gray-500: #6B7280;
+      --gray-700: #374151;
+      --gray-900: #111827;
+    }
+    
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: var(--gray-50);
+      color: var(--gray-900);
+      line-height: 1.6;
+    }
+    
+    .header {
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-light) 100%);
+      color: white;
+      padding: 2rem;
+      text-align: center;
+    }
+    
+    .header h1 { font-size: 2rem; margin-bottom: 0.5rem; }
+    .header p { opacity: 0.9; }
+    
+    .container {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 2rem;
+    }
+    
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1.5rem;
+      margin-bottom: 2rem;
+    }
+    
+    .stat-card {
+      background: white;
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    .stat-card .label {
+      color: var(--gray-500);
+      font-size: 0.875rem;
+      margin-bottom: 0.5rem;
+    }
+    
+    .stat-card .value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--gray-900);
+    }
+    
+    .stat-card .sub {
+      color: var(--gray-500);
+      font-size: 0.875rem;
+      margin-top: 0.25rem;
+    }
+    
+    .stat-card.success .value { color: var(--success); }
+    .stat-card.warning .value { color: var(--warning); }
+    .stat-card.danger .value { color: var(--danger); }
+    
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+      flex-wrap: wrap;
+    }
+    
+    .tab {
+      padding: 0.75rem 1.5rem;
+      border: none;
+      background: white;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    
+    .tab:hover { background: var(--gray-100); }
+    .tab.active {
+      background: var(--primary);
+      color: white;
+    }
+    
+    .card {
+      background: white;
+      border-radius: 12px;
+      padding: 1.5rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+      margin-bottom: 1.5rem;
+    }
+    
+    .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--gray-200);
+    }
+    
+    .card-title {
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    
+    .btn {
+      padding: 0.5rem 1rem;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: all 0.2s;
+    }
+    
+    .btn-primary {
+      background: var(--primary);
+      color: white;
+    }
+    
+    .btn-primary:hover { background: var(--primary-light); }
+    
+    .table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    
+    .table th, .table td {
+      padding: 1rem;
+      text-align: left;
+      border-bottom: 1px solid var(--gray-200);
+    }
+    
+    .table th {
+      color: var(--gray-500);
+      font-weight: 500;
+      font-size: 0.875rem;
+    }
+    
+    .table tr:hover { background: var(--gray-50); }
+    
+    .badge {
+      display: inline-block;
+      padding: 0.25rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.75rem;
+      font-weight: 500;
+    }
+    
+    .badge-success { background: #D1FAE5; color: #065F46; }
+    .badge-warning { background: #FEF3C7; color: #92400E; }
+    .badge-danger { background: #FEE2E2; color: #991B1B; }
+    .badge-info { background: #DBEAFE; color: #1E40AF; }
+    .badge-gray { background: var(--gray-100); color: var(--gray-700); }
+    
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: var(--gray-200);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+    
+    .progress-fill {
+      height: 100%;
+      background: var(--primary);
+      transition: width 0.3s;
+    }
+    
+    .progress-fill.success { background: var(--success); }
+    .progress-fill.warning { background: var(--warning); }
+    
+    .empty-state {
+      text-align: center;
+      padding: 3rem;
+      color: var(--gray-500);
+    }
+    
+    .empty-state svg {
+      width: 64px;
+      height: 64px;
+      margin-bottom: 1rem;
+      opacity: 0.5;
+    }
+    
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+      gap: 1.5rem;
+    }
+    
+    .chart-placeholder {
+      height: 250px;
+      background: var(--gray-50);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--gray-400);
+    }
+    
+    .emoji { font-size: 1.5rem; margin-right: 0.5rem; }
+    
+    .loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem;
+    }
+    
+    .spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid var(--gray-200);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    
+    .api-status {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.875rem;
+    }
+    
+    .status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+    
+    .status-dot.connected { background: var(--success); }
+    .status-dot.disconnected { background: var(--danger); }
+    
+    /* 模态框 */
+    .modal {
+      display: none;
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.5);
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    
+    .modal.active { display: flex; }
+    
+    .modal-content {
+      background: white;
+      border-radius: 12px;
+      padding: 2rem;
+      max-width: 500px;
+      width: 90%;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1.5rem;
+    }
+    
+    .modal-close {
+      background: none;
+      border: none;
+      font-size: 1.5rem;
+      cursor: pointer;
+      color: var(--gray-500);
+    }
+    
+    .form-group {
+      margin-bottom: 1rem;
+    }
+    
+    .form-group label {
+      display: block;
+      margin-bottom: 0.5rem;
+      font-weight: 500;
+      font-size: 0.875rem;
+    }
+    
+    .form-group input,
+    .form-group select,
+    .form-group textarea {
+      width: 100%;
+      padding: 0.75rem;
+      border: 1px solid var(--gray-300);
+      border-radius: 6px;
+      font-size: 1rem;
+    }
+    
+    .form-group textarea { min-height: 100px; resize: vertical; }
+    
+    .form-actions {
+      display: flex;
+      gap: 1rem;
+      justify-content: flex-end;
+      margin-top: 1.5rem;
+    }
+    
+    .user-info {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-top: 1rem;
+      font-size: 0.875rem;
+    }
+    
+    .user-name {
+      opacity: 0.9;
+    }
+    
+    .logout-btn {
+      padding: 0.5rem 1rem;
+      background: rgba(255,255,255,0.2);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 6px;
+      color: white;
+      cursor: pointer;
+      font-size: 0.875rem;
+      transition: background 0.2s;
+    }
+    
+    .logout-btn:hover {
+      background: rgba(255,255,255,0.3);
+    }
+  </style>
+</head>
+<body>
+  <header class="header">
+    <h1>🌟 CareTrack</h1>
+    <p>成长数据追踪系统 - 特殊教育支持平台</p>
+    <div class="api-status" style="justify-content: center; margin-top: 1rem;">
+      <span class="status-dot" id="apiStatus"></span>
+      <span id="apiStatusText">检查连接...</span>
+    </div>
+    <div class="user-info" id="userInfo" style="display: none;">
+      <span class="user-name" id="userName"></span>
+      <button class="logout-btn" onclick="logout()">退出登录</button>
+    </div>
+  </header>
+  
+  <main class="container">
+    <!-- 统计卡片 -->
+    <div class="stats-grid" id="statsGrid">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+    
+    <!-- 标签页 -->
+    <div class="tabs">
+      <button class="tab active" data-tab="dashboard">📊 仪表盘</button>
+      <button class="tab" data-tab="children">👶 儿童档案</button>
+      <button class="tab" data-tab="records">📝 成长记录</button>
+      <button class="tab" data-tab="milestones">🎯 里程碑</button>
+      <button class="tab" data-tab="appointments">📅 预约管理</button>
+      <button class="tab" data-tab="assessments">📋 评估记录</button>
+    </div>
+    
+    <!-- 内容区域 -->
+    <div id="content">
+      <!-- 仪表盘 -->
+      <div id="dashboard" class="tab-content">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">📈 情绪趋势</h3>
+              <select id="moodPeriod" style="padding: 0.5rem; border-radius: 6px; border: 1px solid var(--gray-300);">
+                <option value="7">最近7天</option>
+                <option value="30" selected>最近30天</option>
+                <option value="90">最近90天</option>
+              </select>
+            </div>
+            <div class="chart-placeholder" id="moodChart">加载中...</div>
+          </div>
+          
+          <div class="card">
+            <div class="card-header">
+              <h3 class="card-title">⏱️ 训练时长趋势</h3>
+            </div>
+            <div class="chart-placeholder" id="trainingChart">加载中...</div>
+          </div>
+        </div>
+        
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">📋 近期活动</h3>
+          </div>
+          <div id="recentActivity">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 儿童档案 -->
+      <div id="children" class="tab-content" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">儿童档案列表</h3>
+            <button class="btn btn-primary" onclick="showAddChildModal()">+ 添加儿童</button>
+          </div>
+          <div id="childrenList">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 成长记录 -->
+      <div id="records" class="tab-content" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">成长记录</h3>
+            <button class="btn btn-primary" onclick="showAddRecordModal()">+ 添加记录</button>
+          </div>
+          <div id="recordsList">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 里程碑 -->
+      <div id="milestones" class="tab-content" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">成长里程碑</h3>
+            <button class="btn btn-primary" onclick="showAddMilestoneModal()">+ 添加目标</button>
+          </div>
+          <div id="milestonesList">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 预约管理 -->
+      <div id="appointments" class="tab-content" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">预约管理</h3>
+            <button class="btn btn-primary" onclick="showAddAppointmentModal()">+ 添加预约</button>
+          </div>
+          <div id="appointmentsList">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+      
+      <!-- 评估记录 -->
+      <div id="assessments" class="tab-content" style="display: none;">
+        <div class="card">
+          <div class="card-header">
+            <h3 class="card-title">评估记录</h3>
+            <button class="btn btn-primary" onclick="showAddAssessmentModal()">+ 添加评估</button>
+          </div>
+          <div id="assessmentsList">
+            <div class="loading"><div class="spinner"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+  
+  <!-- 添加儿童模态框 -->
+  <div class="modal" id="addChildModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>添加儿童档案</h3>
+        <button class="modal-close" onclick="closeModal('addChildModal')">&times;</button>
+      </div>
+      <form id="addChildForm">
+        <div class="form-group">
+          <label>姓名 *</label>
+          <input type="text" name="name" required>
+        </div>
+        <div class="form-group">
+          <label>昵称</label>
+          <input type="text" name="nickname">
+        </div>
+        <div class="form-group">
+          <label>性别</label>
+          <select name="gender">
+            <option value="">请选择</option>
+            <option value="男">男</option>
+            <option value="女">女</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>出生日期</label>
+          <input type="date" name="date_of_birth">
+        </div>
+        <div class="form-group">
+          <label>诊断类型</label>
+          <select name="diagnosis_type">
+            <option value="">请选择</option>
+            <option value="自闭症">自闭症</option>
+            <option value="ADHD">ADHD</option>
+            <option value="自闭症+ADHD">自闭症+ADHD</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>严重程度</label>
+          <select name="severity_level">
+            <option value="">请选择</option>
+            <option value="轻度">轻度</option>
+            <option value="中度">中度</option>
+            <option value="重度">重度</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>就读学校</label>
+          <input type="text" name="school_name">
+        </div>
+        <div class="form-group">
+          <label>备注</label>
+          <textarea name="notes"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn" onclick="closeModal('addChildModal')">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <!-- 添加成长记录模态框 -->
+  <div class="modal" id="addRecordModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>添加成长记录</h3>
+        <button class="modal-close" onclick="closeModal('addRecordModal')">&times;</button>
+      </div>
+      <form id="addRecordForm">
+        <div class="form-group">
+          <label>选择儿童 *</label>
+          <select name="child_id" id="recordChildSelect" required>
+            <option value="">请选择儿童</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>记录日期 *</label>
+          <input type="date" name="record_date" required>
+        </div>
+        <div class="form-group">
+          <label>记录类型</label>
+          <select name="record_type">
+            <option value="daily">日常记录</option>
+            <option value="weekly">每周总结</option>
+            <option value="monthly">每月总结</option>
+            <option value="incident">事件记录</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>标题 *</label>
+          <input type="text" name="title" required>
+        </div>
+        <div class="form-group">
+          <label>情绪状态 (1-5)</label>
+          <input type="number" name="mood_level" min="1" max="5" placeholder="1=很差, 5=很好">
+        </div>
+        <div class="form-group">
+          <label>行为描述</label>
+          <textarea name="behavior_notes"></textarea>
+        </div>
+        <div class="form-group">
+          <label>训练时长 (分钟)</label>
+          <input type="number" name="training_minutes" min="0">
+        </div>
+        <div class="form-group">
+          <label>训练类型</label>
+          <input type="text" name="training_type" placeholder="如：语言训练、感统训练">
+        </div>
+        <div class="form-group">
+          <label>详细描述</label>
+          <textarea name="description"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn" onclick="closeModal('addRecordModal')">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <!-- 添加里程碑模态框 -->
+  <div class="modal" id="addMilestoneModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>添加成长目标</h3>
+        <button class="modal-close" onclick="closeModal('addMilestoneModal')">&times;</button>
+      </div>
+      <form id="addMilestoneForm">
+        <div class="form-group">
+          <label>选择儿童 *</label>
+          <select name="child_id" id="milestoneChildSelect" required>
+            <option value="">请选择儿童</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>目标名称 *</label>
+          <input type="text" name="title" required>
+        </div>
+        <div class="form-group">
+          <label>目标类型</label>
+          <select name="milestone_type">
+            <option value="developmental">发展性目标</option>
+            <option value="treatment">治疗目标</option>
+            <option value="education">教育目标</option>
+            <option value="life">生活目标</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>分类</label>
+          <select name="category">
+            <option value="沟通">沟通</option>
+            <option value="社交">社交</option>
+            <option value="行为">行为</option>
+            <option value="运动">运动</option>
+            <option value="认知">认知</option>
+            <option value="生活">生活自理</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>目标日期</label>
+          <input type="date" name="target_date">
+        </div>
+        <div class="form-group">
+          <label>目标描述</label>
+          <textarea name="target_description"></textarea>
+        </div>
+        <div class="form-group">
+          <label>成功标准</label>
+          <textarea name="success_criteria"></textarea>
+        </div>
+        <div class="form-group">
+          <label>奖励</label>
+          <input type="text" name="reward" placeholder="达成后的奖励">
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn" onclick="closeModal('addMilestoneModal')">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <!-- 添加预约模态框 -->
+  <div class="modal" id="addAppointmentModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>添加预约</h3>
+        <button class="modal-close" onclick="closeModal('addAppointmentModal')">&times;</button>
+      </div>
+      <form id="addAppointmentForm">
+        <div class="form-group">
+          <label>选择儿童 *</label>
+          <select name="child_id" id="appointmentChildSelect" required>
+            <option value="">请选择儿童</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>预约类型</label>
+          <select name="appointment_type">
+            <option value="therapy">治疗</option>
+            <option value="assessment">评估</option>
+            <option value="consultation">咨询</option>
+            <option value="review">复诊</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>标题 *</label>
+          <input type="text" name="title" required>
+        </div>
+        <div class="form-group">
+          <label>日期 *</label>
+          <input type="date" name="appointment_date" required>
+        </div>
+        <div class="form-group">
+          <label>开始时间 *</label>
+          <input type="time" name="start_time" required>
+        </div>
+        <div class="form-group">
+          <label>结束时间</label>
+          <input type="time" name="end_time">
+        </div>
+        <div class="form-group">
+          <label>地点</label>
+          <input type="text" name="location">
+        </div>
+        <div class="form-group">
+          <label>治疗师/评估师</label>
+          <input type="text" name="therapist_name">
+        </div>
+        <div class="form-group">
+          <label>描述</label>
+          <textarea name="description"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn" onclick="closeModal('addAppointmentModal')">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+  
+  <!-- 添加评估模态框 -->
+  <div class="modal" id="addAssessmentModal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>添加评估记录</h3>
+        <button class="modal-close" onclick="closeModal('addAssessmentModal')">&times;</button>
+      </div>
+      <form id="addAssessmentForm">
+        <div class="form-group">
+          <label>选择儿童 *</label>
+          <select name="child_id" id="assessmentChildSelect" required>
+            <option value="">请选择儿童</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>评估领域</label>
+          <select name="assessment_area_id" id="assessmentAreaSelect">
+            <option value="">请选择</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>评估日期 *</label>
+          <input type="date" name="assessment_date" required>
+        </div>
+        <div class="form-group">
+          <label>评估工具</label>
+          <input type="text" name="tool_name" placeholder="如：CARS、Vineland">
+        </div>
+        <div class="form-group">
+          <label>原始分数</label>
+          <input type="number" name="raw_score" step="0.1">
+        </div>
+        <div class="form-group">
+          <label>评估结果等级</label>
+          <select name="level">
+            <option value="">请选择</option>
+            <option value="正常">正常</option>
+            <option value="临界">临界</option>
+            <option value="异常">异常</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>评估师</label>
+          <input type="text" name="assessor_name">
+        </div>
+        <div class="form-group">
+          <label>观察记录</label>
+          <textarea name="observations"></textarea>
+        </div>
+        <div class="form-group">
+          <label>优势</label>
+          <textarea name="strengths"></textarea>
+        </div>
+        <div class="form-group">
+          <label>待提升领域</label>
+          <textarea name="areas_for_improvement"></textarea>
+        </div>
+        <div class="form-actions">
+          <button type="button" class="btn" onclick="closeModal('addAssessmentModal')">取消</button>
+          <button type="submit" class="btn btn-primary">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // API 基础 URL
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    
+    // 路由守卫：检查登录状态
+    const token = localStorage.getItem('token');
+    const user = localStorage.getItem('user');
+    
+    if (!token || !user) {
+      // 未登录，跳转到登录页
+      window.location.href = '/login.html';
+    }
+    
+    // 获取当前用户信息
+    let currentUser = null;
+    try {
+      currentUser = JSON.parse(user);
+    } catch (e) {
+      window.location.href = '/login.html';
+    }
+    
+    // 全局变量
+    let currentTab = 'dashboard';
+    let childrenList = [];
+    
+    // 退出登录
+    function logout() {
+      localStorage.removeItem('token');
+      localStorage.removeItem('user');
+      window.location.href = '/login.html';
+    }
+    
+    // 初始化
+    document.addEventListener('DOMContentLoaded', () => {
+      // 显示用户信息
+      if (currentUser) {
+        document.getElementById('userInfo').style.display = 'flex';
+        document.getElementById('userName').textContent = currentUser.full_name || currentUser.email;
+      }
+      
+      initTabs();
+      checkApiConnection();
+      loadDashboard();
+      
+      // 表单提交处理
+      document.getElementById('addChildForm').addEventListener('submit', handleAddChild);
+      document.getElementById('addRecordForm').addEventListener('submit', handleAddRecord);
+      document.getElementById('addMilestoneForm').addEventListener('submit', handleAddMilestone);
+      document.getElementById('addAppointmentForm').addEventListener('submit', handleAddAppointment);
+      document.getElementById('addAssessmentForm').addEventListener('submit', handleAddAssessment);
+      
+      // 设置默认日期
+      document.querySelectorAll('input[type="date"]').forEach(input => {
+        input.valueAsDate = new Date();
+      });
+    });
+    
+    // 标签页切换
+    function initTabs() {
+      document.querySelectorAll('.tab').forEach(tab => {
+        tab.addEventListener('click', () => {
+          document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+          tab.classList.add('active');
+          
+          currentTab = tab.dataset.tab;
+          document.querySelectorAll('.tab-content').forEach(c => c.style.display = 'none');
+          document.getElementById(currentTab).style.display = 'block';
+          
+          loadTabContent(currentTab);
+        });
+      });
+    }
+    
+    // 检查 API 连接
+    async function checkApiConnection() {
+      try {
+        const response = await fetch(`${API_BASE}/health`);
+        if (response.ok) {
+          document.getElementById('apiStatus').className = 'status-dot connected';
+          document.getElementById('apiStatusText').textContent = 'API 已连接';
+        } else {
+          throw new Error('API not available');
+        }
+      } catch (error) {
+        document.getElementById('apiStatus').className = 'status-dot disconnected';
+        document.getElementById('apiStatusText').textContent = 'API 未连接 - 请启动后端服务';
+      }
+    }
+    
+    // 加载标签页内容
+    async function loadTabContent(tab) {
+      switch(tab) {
+        case 'dashboard': loadDashboard(); break;
+        case 'children': loadChildren(); break;
+        case 'records': loadRecords(); break;
+        case 'milestones': loadMilestones(); break;
+        case 'appointments': loadAppointments(); break;
+        case 'assessments': loadAssessments(); break;
+      }
+    }
+    
+    // 加载仪表盘
+    async function loadDashboard() {
+      try {
+        // 加载概览统计
+        const [overviewRes, childrenRes, activityRes, trendsRes] = await Promise.all([
+          fetch(`${API_BASE}/dashboard/overview`),
+          fetch(`${API_BASE}/children?limit=5`),
+          fetch(`${API_BASE}/dashboard/recent-activity?limit=10`),
+          fetch(`${API_BASE}/growth-records/child/_/trends?days=30`).catch(() => null)
+        ]);
+        
+        const overview = await overviewRes.json();
+        const children = await childrenRes.json();
+        const activity = await activityRes.json();
+        
+        // 渲染统计卡片
+        document.getElementById('statsGrid').innerHTML = `
+          <div class="stat-card">
+            <div class="label">儿童总数</div>
+            <div class="value">${overview.children?.total || 0}</div>
+            <div class="sub">活跃: ${overview.children?.active || 0}</div>
+          </div>
+          <div class="stat-card success">
+            <div class="label">今日记录</div>
+            <div class="value">${overview.todayRecords?.today_records || 0}</div>
+            <div class="sub">${overview.todayRecords?.children_with_records || 0} 位儿童</div>
+          </div>
+          <div class="stat-card warning">
+            <div class="label">进行中目标</div>
+            <div class="value">${overview.activeMilestones?.active_milestones || 0}</div>
+            <div class="sub">逾期: ${overview.activeMilestones?.overdue_milestones || 0}</div>
+          </div>
+          <div class="stat-card">
+            <div class="label">本周预约</div>
+            <div class="value">${overview.upcomingAppointments?.upcoming || 0}</div>
+            <div class="sub">待处理计划: ${overview.pendingPlans?.pending || 0}</div>
+          </div>
+        `;
+        
+        // 渲染近期活动
+        if (activity.data && activity.data.length > 0) {
+          document.getElementById('recentActivity').innerHTML = `
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>儿童</th>
+                  <th>类型</th>
+                  <th>标题</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${activity.data.map(item => `
+                  <tr>
+                    <td>${item.activity_date || '-'}</td>
+                    <td>${item.child_name || '-'}</td>
+                    <td><span class="badge badge-info">${item.activity_type}</span></td>
+                    <td>${item.title}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        } else {
+          document.getElementById('recentActivity').innerHTML = `
+            <div class="empty-state">
+              <p>暂无活动记录</p>
+            </div>
+          `;
+        }
+        
+      } catch (error) {
+        console.error('Error loading dashboard:', error);
+        document.getElementById('statsGrid').innerHTML = `
+          <div class="card" style="grid-column: 1/-1;">
+            <div class="empty-state">
+              <p>请启动后端 API 服务 (端口 3001)</p>
+              <p style="font-size: 0.875rem; margin-top: 0.5rem;">cd C:\\Users\\Administrator\\WorkBuddy\\Claw\\care-track\\backend && npm install && npm start</p>
+            </div>
+          </div>
+        `;
+      }
+    }
+    
+    // 加载儿童列表
+    async function loadChildren() {
+      try {
+        const response = await fetch(`${API_BASE}/children?limit=50`);
+        const data = await response.json();
+        
+        if (data.data && data.data.length > 0) {
+          childrenList = data.data;
+          document.getElementById('childrenList').innerHTML = `
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>姓名</th>
+                  <th>性别</th>
+                  <th>出生日期</th>
+                  <th>诊断类型</th>
+                  <th>严重程度</th>
+                  <th>学校</th>
+                  <th>记录数</th>
+                  <th>已达成目标</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.data.map(child => `
+                  <tr>
+                    <td><strong>${child.name}</strong>${child.nickname ? ` (${child.nickname})` : ''}</td>
+                    <td>${child.gender || '-'}</td>
+                    <td>${child.date_of_birth || '-'}</td>
+                    <td><span class="badge badge-info">${child.diagnosis_type || '-'}</span></td>
+                    <td>${child.severity_level ? `<span class="badge badge-${child.severity_level === '轻度' ? 'success' : child.severity_level === '中度' ? 'warning' : 'danger'}">${child.severity_level}</span>` : '-'}</td>
+                    <td>${child.school_name || '-'}</td>
+                    <td>${child.record_count || 0}</td>
+                    <td>${child.achieved_milestones || 0}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        } else {
+          document.getElementById('childrenList').innerHTML = `
+            <div class="empty-state">
+              <p>暂无儿童档案</p>
+              <p style="margin-top: 0.5rem;">点击右上角按钮添加第一个儿童档案</p>
+            </div>
+          `;
+        }
+      } catch (error) {
+        console.error('Error loading children:', error);
+        document.getElementById('childrenList').innerHTML = `
+          <div class="empty-state">
+            <p>加载失败，请检查 API 连接</p>
+          </div>
+        `;
+      }
+    }
+    
+    // 加载成长记录
+    async function loadRecords() {
+      try {
+        const response = await fetch(`${API_BASE}/growth-records?limit=50`);
+        const data = await response.json();
+        
+        if (data.data && data.data.length > 0) {
+          document.getElementById('recordsList').innerHTML = `
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>儿童</th>
+                  <th>类型</th>
+                  <th>标题</th>
+                  <th>情绪</th>
+                  <th>训练</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.data.map(record => `
+                  <tr>
+                    <td>${record.record_date}</td>
+                    <td>${record.child_name || '-'}</td>
+                    <td><span class="badge badge-gray">${record.record_type}</span></td>
+                    <td>${record.title}</td>
+                    <td>${record.mood_level ? '😊'.repeat(record.mood_level) : '-'}</td>
+                    <td>${record.training_minutes ? record.training_minutes + '分钟' : '-'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        } else {
+          document.getElementById('recordsList').innerHTML = `
+            <div class="empty-state">
+              <p>暂无成长记录</p>
+            </div>
+          `;
+        }
+      } catch (error) {
+        console.error('Error loading records:', error);
+      }
+    }
+    
+    // 加载里程碑
+    async function loadMilestones() {
+      try {
+        const response = await fetch(`${API_BASE}/milestones?limit=50`);
+        const data = await response.json();
+        
+        if (data.data && data.data.length > 0) {
+          document.getElementById('milestonesList').innerHTML = `
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>儿童</th>
+                  <th>目标</th>
+                  <th>类型</th>
+                  <th>目标日期</th>
+                  <th>进度</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.data.map(milestone => `
+                  <tr>
+                    <td>${milestone.child_name || '-'}</td>
+                    <td>${milestone.title}</td>
+                    <td><span class="badge badge-info">${milestone.milestone_type}</span></td>
+                    <td>${milestone.target_date || '-'}</td>
+                    <td>
+                      <div class="progress-bar">
+                        <div class="progress-fill ${milestone.progress_percent >= 100 ? 'success' : milestone.progress_percent >= 50 ? '' : 'warning'}" 
+                             style="width: ${milestone.progress_percent}%;"></div>
+                      </div>
+                      <span style="font-size: 0.75rem; color: var(--gray-500);">${milestone.progress_percent}%</span>
+                    </td>
+                    <td><span class="badge badge-${milestone.status === 'achieved' ? 'success' : milestone.status === 'active' ? 'warning' : 'gray'}">${milestone.status}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        } else {
+          document.getElementById('milestonesList').innerHTML = `
+            <div class="empty-state">
+              <p>暂无里程碑</p>
+            </div>
+          `;
+        }
+      } catch (error) {
+        console.error('Error loading milestones:', error);
+      }
+    }
+    
+    // 加载预约
+    async function loadAppointments() {
+      try {
+        const response = await fetch(`${API_BASE}/appointments?limit=50`);
+        const data = await response.json();
+        
+        if (data.data && data.data.length > 0) {
+          document.getElementById('appointmentsList').innerHTML = `
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>时间</th>
+                  <th>儿童</th>
+                  <th>类型</th>
+                  <th>标题</th>
+                  <th>地点</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.data.map(apt => `
+                  <tr>
+                    <td>${apt.appointment_date}</td>
+                    <td>${apt.start_time}</td>
+                    <td>${apt.child_name || '-'}</td>
+                    <td><span class="badge badge-info">${apt.appointment_type}</span></td>
+                    <td>${apt.title}</td>
+                    <td>${apt.location || '-'}</td>
+                    <td><span class="badge badge-${apt.status === 'completed' ? 'success' : apt.status === 'cancelled' ? 'danger' : 'warning'}">${apt.status}</span></td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        } else {
+          document.getElementById('appointmentsList').innerHTML = `
+            <div class="empty-state">
+              <p>暂无预约</p>
+            </div>
+          `;
+        }
+      } catch (error) {
+        console.error('Error loading appointments:', error);
+      }
+    }
+    
+    // 加载评估记录
+    async function loadAssessments() {
+      try {
+        const response = await fetch(`${API_BASE}/assessments?limit=50`);
+        const data = await response.json();
+        
+        if (data.data && data.data.length > 0) {
+          document.getElementById('assessmentsList').innerHTML = `
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>日期</th>
+                  <th>儿童</th>
+                  <th>评估领域</th>
+                  <th>工具</th>
+                  <th>分数</th>
+                  <th>等级</th>
+                  <th>评估师</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${data.data.map(assessment => `
+                  <tr>
+                    <td>${assessment.assessment_date}</td>
+                    <td>${assessment.child_name || '-'}</td>
+                    <td>${assessment.area_name || '-'}</td>
+                    <td>${assessment.tool_name || '-'}</td>
+                    <td>${assessment.raw_score || '-'}</td>
+                    <td>${assessment.level ? `<span class="badge badge-${assessment.level === '正常' ? 'success' : 'danger'}">${assessment.level}</span>` : '-'}</td>
+                    <td>${assessment.assessor_name || '-'}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          `;
+        } else {
+          document.getElementById('assessmentsList').innerHTML = `
+            <div class="empty-state">
+              <p>暂无评估记录</p>
+            </div>
+          `;
+        }
+      } catch (error) {
+        console.error('Error loading assessments:', error);
+      }
+    }
+    
+    // 显示模态框
+    function showModal(modalId) {
+      document.getElementById(modalId).classList.add('active');
+      loadChildrenSelect();
+    }
+    
+    // 关闭模态框
+    function closeModal(modalId) {
+      document.getElementById(modalId).classList.remove('active');
+    }
+    
+    // 显示添加儿童模态框
+    function showAddChildModal() {
+      showModal('addChildModal');
+    }
+    
+    // 显示添加记录模态框
+    function showAddRecordModal() {
+      showModal('addRecordModal');
+      loadAssessmentAreas();
+    }
+    
+    // 显示添加里程碑模态框
+    function showAddMilestoneModal() {
+      showModal('addMilestoneModal');
+    }
+    
+    // 显示添加预约模态框
+    function showAddAppointmentModal() {
+      showModal('addAppointmentModal');
+    }
+    
+    // 显示添加评估模态框
+    function showAddAssessmentModal() {
+      showModal('addAssessmentModal');
+      loadAssessmentAreas();
+    }
+    
+    // 加载儿童选择下拉框
+    async function loadChildrenSelect() {
+      try {
+        const response = await fetch(`${API_BASE}/dashboard/children-list`);
+        const data = await response.json();
+        
+        const options = data.map(c => `<option value="${c.id}">${c.name} (${c.diagnosis_type || '未诊断'})</option>`).join('');
+        
+        document.getElementById('recordChildSelect').innerHTML = `<option value="">请选择儿童</option>${options}`;
+        document.getElementById('milestoneChildSelect').innerHTML = `<option value="">请选择儿童</option>${options}`;
+        document.getElementById('appointmentChildSelect').innerHTML = `<option value="">请选择儿童</option>${options}`;
+        document.getElementById('assessmentChildSelect').innerHTML = `<option value="">请选择儿童</option>${options}`;
+      } catch (error) {
+        console.error('Error loading children select:', error);
+      }
+    }
+    
+    // 加载评估领域
+    async function loadAssessmentAreas() {
+      try {
+        const response = await fetch(`${API_BASE}/assessment-areas?is_active=true`);
+        const data = await response.json();
+        
+        const options = data.map(a => `<option value="${a.id}">${a.code} - ${a.name}</option>`).join('');
+        document.getElementById('assessmentAreaSelect').innerHTML = `<option value="">请选择</option>${options}`;
+      } catch (error) {
+        console.error('Error loading assessment areas:', error);
+      }
+    }
+    
+    // 表单提交处理
+    async function handleAddChild(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+      
+      try {
+        const response = await fetch(`${API_BASE}/children`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+          alert('儿童档案添加成功！');
+          closeModal('addChildModal');
+          e.target.reset();
+          loadChildren();
+          loadDashboard();
+        } else {
+          alert('添加失败，请重试');
+        }
+      } catch (error) {
+        console.error('Error adding child:', error);
+        alert('添加失败: ' + error.message);
+      }
+    }
+    
+    async function handleAddRecord(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+      if (data.mood_level) data.mood_level = parseInt(data.mood_level);
+      if (data.training_minutes) data.training_minutes = parseInt(data.training_minutes);
+      
+      try {
+        const response = await fetch(`${API_BASE}/growth-records`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+          alert('成长记录添加成功！');
+          closeModal('addRecordModal');
+          e.target.reset();
+          loadRecords();
+          loadDashboard();
+        }
+      } catch (error) {
+        console.error('Error adding record:', error);
+        alert('添加失败: ' + error.message);
+      }
+    }
+    
+    async function handleAddMilestone(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+      
+      try {
+        const response = await fetch(`${API_BASE}/milestones`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+          alert('里程碑添加成功！');
+          closeModal('addMilestoneModal');
+          e.target.reset();
+          loadMilestones();
+          loadDashboard();
+        }
+      } catch (error) {
+        console.error('Error adding milestone:', error);
+        alert('添加失败: ' + error.message);
+      }
+    }
+    
+    async function handleAddAppointment(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+      
+      try {
+        const response = await fetch(`${API_BASE}/appointments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+          alert('预约添加成功！');
+          closeModal('addAppointmentModal');
+          e.target.reset();
+          loadAppointments();
+          loadDashboard();
+        }
+      } catch (error) {
+        console.error('Error adding appointment:', error);
+        alert('添加失败: ' + error.message);
+      }
+    }
+    
+    async function handleAddAssessment(e) {
+      e.preventDefault();
+      const formData = new FormData(e.target);
+      const data = Object.fromEntries(formData.entries());
+      if (data.raw_score) data.raw_score = parseFloat(data.raw_score);
+      
+      try {
+        const response = await fetch(`${API_BASE}/assessments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        
+        if (response.ok) {
+          alert('评估记录添加成功！');
+          closeModal('addAssessmentModal');
+          e.target.reset();
+          loadAssessments();
+          loadDashboard();
+        }
+      } catch (error) {
+        console.error('Error adding assessment:', error);
+        alert('添加失败: ' + error.message);
+      }
+    }
+  </script>
+</body>
+</html>

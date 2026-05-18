@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>持续注意力测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: #F9FAFB; min-height: 100vh; }
+    .container { max-width: 800px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 20px; background: linear-gradient(135deg, #8B5CF6, #A78BFA);
+      color: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-header h1 { font-size: 1.3rem; }
+    .timer { font-size: 2.5rem; font-weight: bold; font-family: monospace; }
+    .game-area {
+      min-height: 400px; background: white; border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08); display: flex;
+      flex-direction: column; align-items: center; justify-content: center;
+      position: relative;
+    }
+    .attention-circle {
+      width: 200px; height: 200px; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 4rem; transition: all 0.3s;
+    }
+    .attention-circle.waiting { background: #E5E7EB; }
+    .attention-circle.active { background: linear-gradient(135deg, #10B981, #059669); animation: pulse 0.5s; }
+    .attention-circle.inactive { background: linear-gradient(135deg, #EF4444, #DC2626); }
+    @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
+    .stats-bar {
+      display: flex; gap: 20px; justify-content: center; margin-top: 30px;
+    }
+    .stat-box {
+      background: #F3F4F6; padding: 15px 25px; border-radius: 12px; text-align: center;
+    }
+    .stat-box .value { font-size: 1.5rem; font-weight: bold; color: #8B5CF6; }
+    .stat-box .label { font-size: 0.75rem; color: #6B7280; }
+    .start-screen, .end-screen {
+      position: absolute; inset: 0; background: white; border-radius: 16px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 10;
+    }
+    .start-screen h2, .end-screen h2 { font-size: 2rem; margin-bottom: 15px; }
+    .start-screen p { color: #6B7280; text-align: center; max-width: 400px; margin-bottom: 25px; }
+    .btn { background: #8B5CF6; color: white; border: none; padding: 15px 35px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+    .btn:hover { background: #7C3AED; }
+    .btn-secondary { background: #E5E7EB; color: #374151; padding: 12px 25px; font-size: 1rem; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; min-width: 350px; }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; }
+    .result-item .label { font-size: 0.8rem; color: #6B7280; }
+    .result-item .value { font-size: 1.3rem; font-weight: bold; color: #111827; }
+    .controls { margin-top: 20px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>⏱️ 持续注意力测试</h1>
+      <div class="timer" id="timer">01:00</div>
+    </div>
+    
+    <div class="game-area" id="gameArea">
+      <div class="start-screen" id="startScreen">
+        <h2>⏱️ 持续注意力测试</h2>
+        <p>当圆形变成<strong style="color:#10B981">绿色</strong>时尽快点击！<br>圆形会随机变化颜色，看看你能抓住多少次！</p>
+        <button class="btn" onclick="startGame()">开始测试</button>
+      </div>
+      
+      <div id="gameContent" style="display:none; text-align:center;">
+        <div class="attention-circle waiting" id="attentionCircle">👀</div>
+        <div class="stats-bar">
+          <div class="stat-box"><div class="value" id="hitCount">0</div><div class="label">命中</div></div>
+          <div class="stat-box"><div class="value" id="missCount">0</div><div class="label">错过</div></div>
+          <div class="stat-box"><div class="value" id="avgTime">--</div><div class="label">平均反应(ms)</div></div>
+        </div>
+      </div>
+      
+      <div class="end-screen" id="endScreen" style="display:none;">
+        <h2>测试完成！</h2>
+        <div class="result-grid" id="results"></div>
+        <button class="btn" onclick="submitAndExit()">保存结果</button>
+      </div>
+    </div>
+    
+    <div class="controls">
+      <button class="btn-secondary" onclick="exitGame()">退出</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    
+    const state = {
+      childId: null,
+      duration: 60000,
+      timeLeft: 60,
+      isRunning: false,
+      hits: 0,
+      misses: 0,
+      reactionTimes: [],
+      lastTargetTime: null,
+      timerInterval: null,
+      targetTimeout: null,
+      startTime: null
+    };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    function startGame() {
+      document.getElementById('startScreen').style.display = 'none';
+      document.getElementById('gameContent').style.display = 'block';
+      state.isRunning = true;
+      state.startTime = Date.now();
+      
+      state.timerInterval = setInterval(() => {
+        state.timeLeft--;
+        updateTimer();
+        if (state.timeLeft <= 0) endGame();
+      }, 1000);
+      
+      scheduleNext();
+    }
+    
+    function scheduleNext() {
+      if (!state.isRunning) return;
+      const delay = 1500 + Math.random() * 2000; // 1.5-3.5秒
+      state.targetTimeout = setTimeout(showTarget, delay);
+    }
+    
+    function showTarget() {
+      if (!state.isRunning) return;
+      const circle = document.getElementById('attentionCircle');
+      circle.className = 'attention-circle active';
+      circle.textContent = '✓';
+      state.lastTargetTime = Date.now();
+      
+      state.targetTimeout = setTimeout(() => {
+        if (circle.className.includes('active')) {
+          state.misses++;
+          document.getElementById('missCount').textContent = state.misses;
+          circle.className = 'attention-circle inactive';
+          setTimeout(() => {
+            circle.className = 'attention-circle waiting';
+            circle.textContent = '👀';
+          }, 300);
+        }
+        scheduleNext();
+      }, 1200);
+    }
+    
+    document.getElementById('attentionCircle').onclick = function() {
+      if (!state.isRunning || !this.className.includes('active')) return;
+      
+      const reactionTime = Date.now() - state.lastTargetTime;
+      state.hits++;
+      state.reactionTimes.push(reactionTime);
+      
+      this.className = 'attention-circle waiting';
+      this.textContent = '👀';
+      
+      updateStats();
+      clearTimeout(state.targetTimeout);
+      scheduleNext();
+    };
+    
+    function updateStats() {
+      document.getElementById('hitCount').textContent = state.hits;
+      const avg = state.reactionTimes.length > 0 
+        ? Math.round(state.reactionTimes.reduce((a,b) => a+b, 0) / state.reactionTimes.length)
+        : 0;
+      document.getElementById('avgTime').textContent = avg || '--';
+    }
+    
+    function updateTimer() {
+      const mins = Math.floor(state.timeLeft / 60).toString().padStart(2, '0');
+      const secs = (state.timeLeft % 60).toString().padStart(2, '0');
+      document.getElementById('timer').textContent = `${mins}:${secs}`;
+    }
+    
+    function endGame() {
+      state.isRunning = false;
+      clearInterval(state.timerInterval);
+      clearTimeout(state.targetTimeout);
+      
+      const duration = Date.now() - state.startTime;
+      const totalTargets = state.hits + state.misses;
+      const missRate = totalTargets > 0 ? (state.misses / totalTargets) : 0;
+      const avgRT = state.reactionTimes.length > 0 
+        ? Math.round(state.reactionTimes.reduce((a,b) => a+b, 0) / state.reactionTimes.length)
+        : 0;
+      const variance = state.reactionTimes.length > 1 
+        ? Math.round(Math.sqrt(state.reactionTimes.map(t => Math.pow(t - avgRT, 2)).reduce((a,b) => a+b, 0) / state.reactionTimes.length))
+        : 0;
+      
+      document.getElementById('gameContent').style.display = 'none';
+      document.getElementById('endScreen').style.display = 'flex';
+      
+      document.getElementById('results').innerHTML = `
+        <div class="result-item"><div class="label">命中次数</div><div class="value">${state.hits}</div></div>
+        <div class="result-item"><div class="label">错过次数</div><div class="value">${state.misses}</div></div>
+        <div class="result-item"><div class="label">漏报率</div><div class="value">${(missRate * 100).toFixed(1)}%</div></div>
+        <div class="result-item"><div class="label">平均反应时间</div><div class="value">${avgRT}ms</div></div>
+        <div class="result-item"><div class="label">反应时间波动</div><div class="value">${variance}ms</div></div>
+        <div class="result-item"><div class="label">注意力分数</div><div class="value">${Math.round(state.hits * 10 - state.misses * 5)}</div></div>
+      `;
+      
+      state.metrics = { missRate, avgRT, variance, duration, totalTargets };
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'sustained_attention',
+            score: { total: Math.round(state.hits * 10 - state.misses * 5), hits: state.hits, misses: state.misses },
+            metrics: { ...state.metrics, completed: true },
+            risk_flags: []
+          })
+        });
+        alert('结果已保存！');
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    function exitGame() {
+      if (confirm('确定退出？')) window.location.href = '/games/index.html';
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>压力反应测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #EF4444, #F87171); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header { display: flex; justify-content: space-between; padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px; }
+    .game-header h1 { font-size: 1.3rem; color: #111827; }
+    .timer { font-size: 2rem; font-weight: bold; color: #EF4444; font-family: monospace; }
+    .timer.warning { color: #F59E0B; }
+    .timer.critical { color: #EF4444; animation: pulse 0.5s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+    .game-area { background: white; border-radius: 16px; padding: 40px; text-align: center; min-height: 350px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    .math-problem { font-size: 3rem; font-weight: bold; color: #111827; margin-bottom: 30px; }
+    .answer-input { width: 150px; padding: 15px; font-size: 2rem; text-align: center; border: 3px solid #E5E7EB; border-radius: 12px; }
+    .answer-input:focus { outline: none; border-color: #EF4444; }
+    .answer-input.correct { border-color: #10B981; background: #D1FAE5; }
+    .answer-input.wrong { border-color: #EF4444; background: #FEE2E2; }
+    .submit-btn { margin-top: 20px; padding: 15px 40px; background: #EF4444; color: white; border: none; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+    .submit-btn:hover { background: #DC2626; }
+    .score-display { margin-top: 30px; }
+    .score-display .label { color: #6B7280; }
+    .score-display .value { font-size: 2rem; font-weight: bold; color: #EF4444; }
+    .streak { color: #10B981; font-weight: bold; margin-top: 10px; }
+    .pressure-bar { width: 100%; height: 8px; background: #E5E7EB; border-radius: 4px; margin-top: 20px; overflow: hidden; }
+    .pressure-fill { height: 100%; background: linear-gradient(90deg, #10B981, #F59E0B, #EF4444); transition: width 0.3s; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; max-width: 450px; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; }
+    .btn-primary { background: #EF4444; color: white; border: none; padding: 15px 35px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>💪 压力反应测试</h1>
+      <div class="timer" id="timer">30</div>
+    </div>
+    
+    <div class="game-area">
+      <p style="color:#6B7280; margin-bottom:20px;">快速回答数学题！</p>
+      <div class="math-problem" id="problem">5 + 3 = ?</div>
+      <input type="number" class="answer-input" id="answerInput" placeholder="答案" onkeypress="if(event.key==='Enter')checkAnswer()">
+      <button class="submit-btn" onclick="checkAnswer()">确认</button>
+      <div class="score-display">
+        <div class="label">得分</div>
+        <div class="value" id="score">0</div>
+        <div class="streak" id="streak"></div>
+      </div>
+      <div class="pressure-bar"><div class="pressure-fill" id="pressureFill" style="width:0%"></div></div>
+    </div>
+  </div>
+  
+  <div class="overlay" id="resultOverlay">
+    <div class="overlay-card">
+      <h2>时间到！</h2>
+      <div class="result-grid">
+        <div class="result-item"><div>总分</div><div style="font-size:1.5rem;font-weight:bold;" id="finalScore">0</div></div>
+        <div class="result-item"><div>正确数</div><div style="font-size:1.5rem;font-weight:bold;" id="correctCount">0</div></div>
+        <div class="result-item"><div>错误数</div><div style="font-size:1.5rem;font-weight:bold;" id="errorCount">0</div></div>
+        <div class="result-item"><div>压力指数</div><div style="font-size:1.5rem;font-weight:bold;" id="stressIndex">0</div></div>
+      </div>
+      <button class="btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    
+    let state = {
+      childId: null,
+      timeLeft: 30,
+      score: 0,
+      correctCount: 0,
+      errorCount: 0,
+      streak: 0,
+      maxStreak: 0,
+      isRunning: false,
+      currentAnswer: null,
+      timerInterval: null,
+      startTime: null
+    };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    state.startTime = Date.now();
+    
+    function generateProblem() {
+      const ops = ['+', '-', '×'];
+      const op = ops[Math.floor(Math.random() * ops.length)];
+      let a, b, answer;
+      
+      switch(op) {
+        case '+':
+          a = Math.floor(Math.random() * 50) + 10;
+          b = Math.floor(Math.random() * 50) + 10;
+          answer = a + b;
+          break;
+        case '-':
+          a = Math.floor(Math.random() * 50) + 30;
+          b = Math.floor(Math.random() * 30) + 1;
+          answer = a - b;
+          break;
+        case '×':
+          a = Math.floor(Math.random() * 12) + 2;
+          b = Math.floor(Math.random() * 12) + 2;
+          answer = a * b;
+          break;
+      }
+      
+      document.getElementById('problem').textContent = `${a} ${op} ${b} = ?`;
+      state.currentAnswer = answer;
+    }
+    
+    function startGame() {
+      state.isRunning = true;
+      state.timerInterval = setInterval(() => {
+        state.timeLeft--;
+        const timer = document.getElementById('timer');
+        timer.textContent = state.timeLeft;
+        
+        if (state.timeLeft <= 10) timer.classList.add('critical');
+        else if (state.timeLeft <= 15) timer.classList.add('warning');
+        
+        if (state.timeLeft <= 0) {
+          endGame();
+        }
+      }, 1000);
+      
+      generateProblem();
+      document.getElementById('answerInput').focus();
+    }
+    
+    function checkAnswer() {
+      if (!state.isRunning) return;
+      
+      const input = document.getElementById('answerInput');
+      const userAnswer = parseInt(input.value);
+      
+      if (isNaN(userAnswer)) return;
+      
+      if (userAnswer === state.currentAnswer) {
+        state.correctCount++;
+        state.streak++;
+        state.maxStreak = Math.max(state.maxStreak, state.streak);
+        state.score += 10 + state.streak * 2; // 连击加分
+        input.classList.add('correct');
+      } else {
+        state.errorCount++;
+        state.streak = 0;
+        state.score = Math.max(0, state.score - 5);
+        input.classList.add('wrong');
+      }
+      
+      // 更新 UI
+      document.getElementById('score').textContent = state.score;
+      document.getElementById('streak').textContent = state.streak > 1 ? `连击 x${state.streak}！` : '';
+      document.getElementById('pressureFill').style.width = `${Math.min(100, (state.errorCount / 10) * 100)}%`;
+      
+      // 清除状态并下一题
+      setTimeout(() => {
+        input.classList.remove('correct', 'wrong');
+        input.value = '';
+        generateProblem();
+        input.focus();
+      }, 200);
+    }
+    
+    function endGame() {
+      state.isRunning = false;
+      clearInterval(state.timerInterval);
+      
+      const stressIndex = Math.min(1, state.errorCount / 10 + (1 - state.maxStreak / 10) * 0.3);
+      
+      document.getElementById('finalScore').textContent = state.score;
+      document.getElementById('correctCount').textContent = state.correctCount;
+      document.getElementById('errorCount').textContent = state.errorCount;
+      document.getElementById('stressIndex').textContent = (stressIndex * 100).toFixed(0) + '%';
+      document.getElementById('resultOverlay').style.display = 'flex';
+      
+      state.stressIndex = stressIndex;
+      state.duration = Date.now() - state.startTime;
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'stress_response',
+            score: { total: state.score, correct: state.correctCount, errors: state.errorCount },
+            metrics: { stressScore: state.stressIndex.toFixed(3), maxStreak: state.maxStreak, duration_ms: state.duration, completed: true },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    startGame();
+  </script>
+</body>
+</html>

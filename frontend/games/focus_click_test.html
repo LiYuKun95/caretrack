@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>专注点击测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #F9FAFB; min-height: 100vh; }
+    .container { max-width: 900px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 20px 30px; background: linear-gradient(135deg, #8B5CF6, #A78BFA);
+      color: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-header h1 { font-size: 1.5rem; }
+    .game-stats { display: flex; gap: 30px; }
+    .stat { text-align: center; }
+    .stat-value { font-size: 1.5rem; font-weight: bold; }
+    .stat-label { font-size: 0.75rem; opacity: 0.9; }
+    .game-area {
+      height: 500px; background: white; border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.08); position: relative; overflow: hidden;
+    }
+    .start-screen, .end-screen {
+      position: absolute; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; background: white; z-index: 10;
+    }
+    .start-screen h2 { font-size: 2rem; margin-bottom: 20px; }
+    .start-screen p { color: #6B7280; margin-bottom: 30px; text-align: center; max-width: 400px; }
+    .btn-start {
+      background: #8B5CF6; color: white; border: none; padding: 15px 40px;
+      border-radius: 12px; font-size: 1.1rem; cursor: pointer;
+    }
+    .btn-start:hover { background: #7C3AED; }
+    .target {
+      position: absolute; border-radius: 50%; cursor: pointer;
+      transition: transform 0.1s; display: flex; align-items: center; justify-content: center;
+    }
+    .target.green { background: linear-gradient(135deg, #10B981, #059669); }
+    .target.red { background: linear-gradient(135deg, #EF4444, #DC2626); }
+    .controls { margin-top: 20px; display: flex; gap: 15px; justify-content: center; }
+    .btn { padding: 10px 20px; border: none; border-radius: 8px; cursor: pointer; font-size: 1rem; }
+    .btn-secondary { background: #E5E7EB; color: #374151; }
+    .btn-secondary:hover { background: #D1D5DB; }
+    .result-summary {
+      background: #F3F4F6; padding: 30px; border-radius: 16px; margin: 20px 0;
+    }
+    .result-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #E5E7EB; }
+    .result-row:last-child { border: none; }
+    .result-label { color: #6B7280; }
+    .result-value { font-weight: bold; color: #111827; }
+    .highlight { color: #8B5CF6; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>🎯 专注点击测试</h1>
+      <div class="game-stats">
+        <div class="stat">
+          <div class="stat-value" id="score">0</div>
+          <div class="stat-label">得分</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="timeLeft">60</div>
+          <div class="stat-label">秒</div>
+        </div>
+        <div class="stat">
+          <div class="stat-value" id="accuracy">--</div>
+          <div class="stat-label">准确率</div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="game-area" id="gameArea">
+      <div class="start-screen" id="startScreen">
+        <h2>🎯 专注点击测试</h2>
+        <p>当看到<strong style="color:#10B981">绿色圆形</strong>出现时，尽快点击它！<br>避免点击<strong style="color:#EF4444">红色圆形</strong>！</p>
+        <button class="btn-start" onclick="startGame()">开始测试</button>
+      </div>
+      
+      <div class="end-screen" id="endScreen" style="display:none;">
+        <h2>测试完成！</h2>
+        <div class="result-summary" id="resultSummary"></div>
+        <button class="btn-start" onclick="submitAndExit()">保存结果</button>
+      </div>
+    </div>
+    
+    <div class="controls">
+      <button class="btn btn-secondary" onclick="exitGame()">退出游戏</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    
+    // 游戏配置
+    const config = {
+      targetCount: 15,
+      targetDuration: 1500,
+      interferenceCount: 10,
+      gameDuration: 60
+    };
+    
+    // 游戏状态
+    let state = {
+      childId: null,
+      startTime: null,
+      isRunning: false,
+      score: 0,
+      correctClicks: 0,
+      wrongClicks: 0,
+      missedTargets: 0,
+      reactionTimes: [],
+      timeLeft: config.gameDuration,
+      timerInterval: null,
+      currentTarget: null,
+      targetTimeout: null
+    };
+    
+    // URL 参数获取 childId
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    if (!state.childId) {
+      alert('请从游戏列表进入');
+      window.location.href = '/games/index.html';
+    }
+    
+    function startGame() {
+      document.getElementById('startScreen').style.display = 'none';
+      state.isRunning = true;
+      state.startTime = Date.now();
+      
+      // 开始计时器
+      state.timerInterval = setInterval(() => {
+        state.timeLeft--;
+        document.getElementById('timeLeft').textContent = state.timeLeft;
+        if (state.timeLeft <= 0) endGame();
+      }, 1000);
+      
+      // 开始生成目标
+      nextTarget();
+    }
+    
+    function nextTarget() {
+      if (!state.isRunning || state.timeLeft <= 0) return;
+      
+      const area = document.getElementById('gameArea');
+      const rect = area.getBoundingClientRect();
+      
+      // 80% 概率生成绿色目标，20% 生成红色干扰
+      const isTarget = Math.random() < 0.8;
+      const size = isTarget ? 80 : 60;
+      const x = Math.random() * (rect.width - size - 40) + 20;
+      const y = Math.random() * (rect.height - size - 40) + 20;
+      
+      const target = document.createElement('div');
+      target.className = `target ${isTarget ? 'green' : 'red'}`;
+      target.style.cssText = `left:${x}px; top:${y}px; width:${size}px; height:${size}px;`;
+      target.dataset.type = isTarget ? 'target' : 'interference';
+      target.dataset.created = Date.now();
+      
+      target.onclick = (e) => handleClick(e, target);
+      area.appendChild(target);
+      state.currentTarget = target;
+      
+      // 目标自动消失
+      state.targetTimeout = setTimeout(() => {
+        if (target.parentNode && target.dataset.type === 'target') {
+          state.missedTargets++;
+          updateStats();
+        }
+        removeTarget(target);
+        nextTarget();
+      }, config.targetDuration);
+    }
+    
+    function handleClick(e, target) {
+      e.stopPropagation();
+      const reactionTime = Date.now() - parseInt(target.dataset.created);
+      const type = target.dataset.type;
+      
+      if (type === 'target') {
+        state.correctClicks++;
+        state.reactionTimes.push(reactionTime);
+        // 得分：反应越快得分越高
+        const points = Math.max(10, 100 - Math.floor(reactionTime / 20));
+        state.score += points;
+      } else {
+        state.wrongClicks++;
+        state.score = Math.max(0, state.score - 20);
+      }
+      
+      removeTarget(target);
+      updateStats();
+      
+      clearTimeout(state.targetTimeout);
+      nextTarget();
+    }
+    
+    function removeTarget(target) {
+      if (target.parentNode) target.parentNode.removeChild(target);
+    }
+    
+    function updateStats() {
+      document.getElementById('score').textContent = state.score;
+      const total = state.correctClicks + state.wrongClicks;
+      const accuracy = total > 0 ? Math.round((state.correctClicks / total) * 100) : 0;
+      document.getElementById('accuracy').textContent = accuracy + '%';
+    }
+    
+    function endGame() {
+      state.isRunning = false;
+      clearInterval(state.timerInterval);
+      clearTimeout(state.targetTimeout);
+      
+      // 移除所有剩余目标
+      const targets = document.querySelectorAll('.target');
+      targets.forEach(t => t.remove());
+      
+      // 显示结果
+      const avgReactionTime = state.reactionTimes.length > 0 
+        ? Math.round(state.reactionTimes.reduce((a, b) => a + b, 0) / state.reactionTimes.length)
+        : 0;
+      const totalTargets = state.correctClicks + state.missedTargets;
+      const accuracy = totalTargets > 0 ? (state.correctClicks / totalTargets * 100).toFixed(1) : 0;
+      
+      const resultHTML = `
+        <div class="result-row">
+          <span class="result-label">最终得分</span>
+          <span class="result-value highlight">${state.score}</span>
+        </div>
+        <div class="result-row">
+          <span class="result-label">正确点击</span>
+          <span class="result-value">${state.correctClicks}</span>
+        </div>
+        <div class="result-row">
+          <span class="result-label">错误点击</span>
+          <span class="result-value">${state.wrongClicks}</span>
+        </div>
+        <div class="result-row">
+          <span class="result-label">错失目标</span>
+          <span class="result-value">${state.missedTargets}</span>
+        </div>
+        <div class="result-row">
+          <span class="result-label">平均反应时间</span>
+          <span class="result-value">${avgReactionTime}ms</span>
+        </div>
+        <div class="result-row">
+          <span class="result-label">准确率</span>
+          <span class="result-value">${accuracy}%</span>
+        </div>
+      `;
+      
+      document.getElementById('resultSummary').innerHTML = resultHTML;
+      document.getElementById('endScreen').style.display = 'flex';
+      
+      // 保存结果到 state
+      state.avgReactionTime = avgReactionTime;
+      state.accuracy = parseFloat(accuracy);
+      state.duration = Date.now() - state.startTime;
+    }
+    
+    async function submitAndExit() {
+      try {
+        const response = await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'focus_click_test',
+            score: {
+              total: state.score,
+              correctClicks: state.correctClicks,
+              wrongClicks: state.wrongClicks,
+              missedTargets: state.missedTargets
+            },
+            metrics: {
+              duration_ms: state.duration,
+              avgReactionTime: state.avgReactionTime,
+              minReactionTime: Math.min(...state.reactionTimes) || 0,
+              maxReactionTime: Math.max(...state.reactionTimes) || 0,
+              accuracy: state.accuracy / 100,
+              total_targets: state.correctClicks + state.missedTargets,
+              completed: true
+            },
+            risk_flags: []
+          })
+        });
+        
+        if (!response.ok) throw new Error('提交失败');
+        
+        const result = await response.json();
+        alert('结果已保存！');
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    function exitGame() {
+      if (confirm('确定要退出吗？本次游戏结果将不会保存。')) {
+        window.location.href = '/games/index.html';
+      }
+    }
+  </script>
+</body>
+</html>

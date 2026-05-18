@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>记忆配对 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #3B82F6, #60A5FA); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-header h1 { font-size: 1.3rem; color: #111827; }
+    .stats { display: flex; gap: 25px; }
+    .stat { text-align: center; }
+    .stat-value { font-size: 1.5rem; font-weight: bold; color: #3B82F6; }
+    .stat-label { font-size: 0.7rem; color: #6B7280; }
+    .game-board {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+      padding: 25px; background: white; border-radius: 16px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+    .card {
+      aspect-ratio: 1; background: linear-gradient(135deg, #3B82F6, #2563EB);
+      border-radius: 12px; display: flex; align-items: center; justify-content: center;
+      font-size: 2.5rem; cursor: pointer; transition: transform 0.2s, background 0.3s;
+      user-select: none;
+    }
+    .card:hover:not(.flipped):not(.matched) { transform: scale(1.05); }
+    .card.flipped { background: white; border: 3px solid #3B82F6; }
+    .card.matched { background: #10B981; cursor: default; }
+    .card .emoji { display: none; }
+    .card.flipped .emoji, .card.matched .emoji { display: block; }
+    .card .back { display: block; color: white; font-size: 1.5rem; }
+    .card.flipped .back, .card.matched .back { display: none; }
+    .controls { margin-top: 20px; text-align: center; }
+    .btn { background: white; color: #3B82F6; border: none; padding: 12px 25px; border-radius: 10px; font-size: 1rem; cursor: pointer; }
+    .btn:hover { background: #F3F4F6; }
+    .result-overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .result-card {
+      background: white; padding: 40px; border-radius: 20px; text-align: center; max-width: 400px;
+    }
+    .result-card h2 { font-size: 1.8rem; margin-bottom: 20px; color: #10B981; }
+    .result-row { display: flex; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #E5E7EB; }
+    .result-row:last-of-type { border: none; }
+    .result-label { color: #6B7280; }
+    .result-value { font-weight: bold; color: #111827; }
+    .btn-primary { background: #3B82F6; color: white; padding: 15px 35px; font-size: 1.1rem; margin-top: 20px; }
+    .btn-primary:hover { background: #2563EB; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>🧠 记忆配对</h1>
+      <div class="stats">
+        <div class="stat"><div class="stat-value" id="moves">0</div><div class="stat-label">步数</div></div>
+        <div class="stat"><div class="stat-value" id="pairs">0/6</div><div class="stat-label">配对</div></div>
+        <div class="stat"><div class="stat-value" id="time">00:00</div><div class="stat-label">用时</div></div>
+      </div>
+    </div>
+    
+    <div class="game-board" id="gameBoard"></div>
+    
+    <div class="controls">
+      <button class="btn" onclick="initGame()">重新开始</button>
+      <button class="btn" onclick="exitGame()">退出</button>
+    </div>
+  </div>
+  
+  <div class="result-overlay" id="resultOverlay">
+    <div class="result-card">
+      <h2>🎉 全部配对成功！</h2>
+      <div class="result-row"><span class="result-label">总步数</span><span class="result-value" id="finalMoves">0</span></div>
+      <div class="result-row"><span class="result-label">总用时</span><span class="result-value" id="finalTime">00:00</span></div>
+      <div class="result-row"><span class="result-label">平均每步时间</span><span class="result-value" id="avgTime">0ms</span></div>
+      <div class="result-row"><span class="result-label">记忆得分</span><span class="result-value" id="memoryScore">0</span></div>
+      <button class="btn btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    const EMOJIS = ['🐶', '🐱', '🐰', '🦊', '🐼', '🐨'];
+    
+    let state = {
+      childId: null,
+      cards: [],
+      flippedCards: [],
+      matchedPairs: 0,
+      moves: 0,
+      startTime: null,
+      timerInterval: null,
+      isLocked: false,
+      attempts: [],
+      duration: 0
+    };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    function initGame() {
+      // 重置状态
+      state.flippedCards = [];
+      state.matchedPairs = 0;
+      state.moves = 0;
+      state.attempts = [];
+      state.isLocked = false;
+      state.startTime = Date.now();
+      
+      if (state.timerInterval) clearInterval(state.timerInterval);
+      state.timerInterval = setInterval(updateTimer, 1000);
+      
+      // 生成卡片对
+      const cardPairs = [...EMOJIS, ...EMOJIS];
+      state.cards = shuffle(cardPairs.map((emoji, i) => ({
+        id: i, emoji, flipped: false, matched: false
+      })));
+      
+      renderBoard();
+      updateStats();
+      document.getElementById('resultOverlay').style.display = 'none';
+    }
+    
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+    
+    function renderBoard() {
+      const board = document.getElementById('gameBoard');
+      board.innerHTML = state.cards.map(card => `
+        <div class="card ${card.flipped ? 'flipped' : ''} ${card.matched ? 'matched' : ''}" 
+             data-id="${card.id}" onclick="flipCard(${card.id})">
+          <span class="emoji">${card.emoji}</span>
+          <span class="back">?</span>
+        </div>
+      `).join('');
+    }
+    
+    function flipCard(id) {
+      if (state.isLocked) return;
+      
+      const card = state.cards.find(c => c.id === id);
+      if (card.flipped || card.matched) return;
+      
+      card.flipped = true;
+      state.flippedCards.push(card);
+      renderBoard();
+      
+      if (state.flippedCards.length === 2) {
+        state.moves++;
+        updateStats();
+        checkMatch();
+      }
+    }
+    
+    function checkMatch() {
+      state.isLocked = true;
+      const [card1, card2] = state.flippedCards;
+      
+      if (card1.emoji === card2.emoji) {
+        // 匹配成功
+        card1.matched = true;
+        card2.matched = true;
+        state.matchedPairs++;
+        state.attempts.push(1);
+        updateStats();
+        
+        setTimeout(() => {
+          state.flippedCards = [];
+          state.isLocked = false;
+          renderBoard();
+          
+          if (state.matchedPairs === 6) {
+            endGame();
+          }
+        }, 500);
+      } else {
+        // 不匹配
+        state.attempts.push(0);
+        setTimeout(() => {
+          card1.flipped = false;
+          card2.flipped = false;
+          state.flippedCards = [];
+          state.isLocked = false;
+          renderBoard();
+        }, 1000);
+      }
+    }
+    
+    function updateStats() {
+      document.getElementById('moves').textContent = state.moves;
+      document.getElementById('pairs').textContent = `${state.matchedPairs}/6`;
+    }
+    
+    function updateTimer() {
+      const elapsed = Math.floor((Date.now() - state.startTime) / 1000);
+      const mins = Math.floor(elapsed / 60).toString().padStart(2, '0');
+      const secs = (elapsed % 60).toString().padStart(2, '0');
+      document.getElementById('time').textContent = `${mins}:${secs}`;
+    }
+    
+    function endGame() {
+      clearInterval(state.timerInterval);
+      state.duration = Date.now() - state.startTime;
+      
+      const avgAttemptsPerCard = state.attempts.length / 6;
+      const avgTimePerCard = state.duration / 6;
+      const memoryScore = Math.max(0, 100 - state.moves * 5);
+      
+      document.getElementById('finalMoves').textContent = state.moves;
+      document.getElementById('finalTime').textContent = document.getElementById('time').textContent;
+      document.getElementById('avgTime').textContent = Math.round(avgTimePerCard / 1000) + 's';
+      document.getElementById('memoryScore').textContent = memoryScore;
+      document.getElementById('resultOverlay').style.display = 'flex';
+    }
+    
+    async function submitAndExit() {
+      try {
+        const avgAttemptsPerCard = state.attempts.length / 6;
+        const avgTimePerCard = state.duration / 6;
+        
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'memory_match',
+            score: { total: Math.max(0, 100 - state.moves * 5), moves: state.moves, pairs: state.matchedPairs },
+            metrics: {
+              duration_ms: state.duration,
+              avgAttemptsPerCard: avgAttemptsPerCard.toFixed(2),
+              avgTimePerCard: Math.round(avgTimePerCard),
+              attempts: state.attempts,
+              completed: true
+            },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    function exitGame() {
+      if (confirm('确定退出？')) window.location.href = '/games/index.html';
+    }
+    
+    initGame();
+  </script>
+</body>
+</html>

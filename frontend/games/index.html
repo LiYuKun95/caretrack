@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CareTrack Game Suite - 游戏中心</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      padding: 20px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header {
+      text-align: center;
+      color: white;
+      margin-bottom: 40px;
+    }
+    .header h1 { font-size: 2.5rem; margin-bottom: 10px; }
+    .header p { opacity: 0.9; }
+    
+    .header-actions {
+      display: flex;
+      justify-content: center;
+      gap: 15px;
+      margin-top: 20px;
+    }
+    .header-btn {
+      padding: 12px 24px;
+      border-radius: 8px;
+      text-decoration: none;
+      font-weight: 600;
+      transition: transform 0.2s, box-shadow 0.2s;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .header-btn:hover {
+      transform: translateY(-2px);
+    }
+    .btn-games {
+      background: white;
+      color: #667eea;
+    }
+    .btn-analysis {
+      background: rgba(255,255,255,0.2);
+      color: white;
+      border: 2px solid white;
+    }
+    
+    .child-selector {
+      background: white;
+      padding: 20px;
+      border-radius: 12px;
+      margin-bottom: 30px;
+      box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+    }
+    .child-selector h3 { margin-bottom: 15px; color: #374151; }
+    .child-select {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #D1D5DB;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+    
+    .category-section {
+      margin-bottom: 40px;
+    }
+    .category-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+      color: white;
+    }
+    .category-icon { font-size: 2rem; }
+    .category-name { font-size: 1.5rem; font-weight: bold; }
+    .category-count {
+      background: rgba(255,255,255,0.2);
+      padding: 4px 12px;
+      border-radius: 20px;
+      font-size: 0.875rem;
+    }
+    
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 20px;
+    }
+    .game-card {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+    }
+    .game-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+    }
+    .game-icon { font-size: 3rem; margin-bottom: 15px; }
+    .game-title { font-size: 1.25rem; font-weight: bold; color: #111827; margin-bottom: 8px; }
+    .game-desc { color: #6B7280; font-size: 0.875rem; line-height: 1.5; }
+    .game-badge {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 12px;
+      font-size: 0.75rem;
+      margin-top: 12px;
+    }
+    
+    .loading {
+      text-align: center;
+      color: white;
+      padding: 40px;
+    }
+    .error {
+      background: #FEE2E2;
+      color: #991B1B;
+      padding: 15px;
+      border-radius: 8px;
+      margin-bottom: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="header">
+      <h1>🎮 CareTrack Game Suite V1</h1>
+      <p>儿童行为数据采集系统</p>
+      <div class="header-actions">
+        <a href="/games/" class="header-btn btn-games">🎮 游戏中心</a>
+        <a href="/analysis-dashboard.html" class="header-btn btn-analysis">📊 行为分析</a>
+      </div>
+    </div>
+    
+    <div class="child-selector">
+      <h3>选择儿童档案</h3>
+      <select class="child-select" id="childSelect" onchange="selectChild()">
+        <option value="">-- 请选择儿童 --</option>
+      </select>
+    </div>
+    
+    <div id="content">
+      <div class="loading">加载中...</div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    
+    // 游戏元数据
+    const GAME_META = {
+      focus_click_test: { icon: '🎯', name: '专注点击测试' },
+      sustained_attention: { icon: '⏱️', name: '持续注意力测试' },
+      emotion_picker: { icon: '😊', name: '情绪选择器' },
+      emotion_recognition: { icon: '😄', name: '情绪识别测试' },
+      social_decision: { icon: '🤝', name: '社交决策测试' },
+      cooperation_test: { icon: '👫', name: '合作测试' },
+      memory_match: { icon: '🧠', name: '记忆配对' },
+      pattern_recognition: { icon: '🔮', name: '模式识别' },
+      go_nogo: { icon: '🚦', name: '冲动控制测试' },
+      stress_response: { icon: '💪', name: '压力反应测试' }
+    };
+    
+    const CATEGORIES = {
+      attention: { icon: '🧠', name: '注意力训练', color: '#8B5CF6' },
+      emotion: { icon: '😊', name: '情绪管理', color: '#F59E0B' },
+      social: { icon: '👥', name: '社交技能', color: '#10B981' },
+      cognitive: { icon: '🧩', name: '认知训练', color: '#3B82F6' },
+      behavior: { icon: '⚡', name: '行为控制', color: '#EF4444' }
+    };
+    
+    async function loadChildren() {
+      const token = localStorage.getItem('token');
+      if (!token) {
+        window.location.href = '/login.html';
+        return;
+      }
+      
+      try {
+        const response = await fetch(`${API_BASE}/children`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        
+        if (!response.ok) throw new Error('获取儿童列表失败');
+        
+        const data = await response.json();
+        const select = document.getElementById('childSelect');
+        
+        if (data.children && data.children.length > 0) {
+          data.children.forEach(child => {
+            const option = document.createElement('option');
+            option.value = child.id;
+            option.textContent = `${child.full_name} (${child.age}岁)`;
+            select.appendChild(option);
+          });
+          
+          // 自动选择上次
+          const lastChildId = localStorage.getItem('selectedChildId');
+          if (lastChildId) select.value = lastChildId;
+        }
+        
+        loadGames();
+      } catch (error) {
+        document.getElementById('content').innerHTML = `
+          <div class="error">加载失败: ${error.message}</div>
+        `;
+      }
+    }
+    
+    function selectChild() {
+      const childId = document.getElementById('childSelect').value;
+      localStorage.setItem('selectedChildId', childId);
+    }
+    
+    async function loadGames() {
+      try {
+        const response = await fetch(`${API_BASE}/games/configs`);
+        const data = await response.json();
+        
+        // 按分类组织游戏
+        const gamesByCategory = {};
+        data.games.forEach(game => {
+          if (!gamesByCategory[game.category]) {
+            gamesByCategory[game.category] = [];
+          }
+          gamesByCategory[game.category].push(game);
+        });
+        
+        // 生成 HTML
+        let html = '';
+        Object.entries(CATEGORIES).forEach(([cat, meta]) => {
+          const games = gamesByCategory[cat] || [];
+          if (games.length === 0) return;
+          
+          html += `
+            <div class="category-section">
+              <div class="category-header">
+                <span class="category-icon">${meta.icon}</span>
+                <span class="category-name">${meta.name}</span>
+                <span class="category-count">${games.length} 个游戏</span>
+              </div>
+              <div class="games-grid">
+                ${games.map(game => `
+                  <div class="game-card" onclick="startGame('${game.game_type}')">
+                    <div class="game-icon">${GAME_META[game.game_type]?.icon || '🎮'}</div>
+                    <div class="game-title">${GAME_META[game.game_type]?.name || game.game_name}</div>
+                    <div class="game-desc">${game.description}</div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        });
+        
+        document.getElementById('content').innerHTML = html;
+      } catch (error) {
+        document.getElementById('content').innerHTML = `
+          <div class="error">加载游戏失败: ${error.message}</div>
+        `;
+      }
+    }
+    
+    function startGame(gameType) {
+      const childId = localStorage.getItem('selectedChildId');
+      if (!childId) {
+        alert('请先选择儿童档案');
+        return;
+      }
+      window.location.href = `/games/${gameType}.html?childId=${childId}`;
+    }
+    
+    // 初始化
+    loadChildren();
+  </script>
+</body>
+</html>

@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>情绪识别测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #F59E0B, #FBBF24); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-header h1 { font-size: 1.3rem; color: #111827; }
+    .stat-value { font-size: 1.5rem; font-weight: bold; color: #F59E0B; }
+    .game-area {
+      min-height: 400px; background: white; border-radius: 16px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: 40px;
+    }
+    .face-display {
+      width: 200px; height: 200px; background: #FEF3C7; border-radius: 50%;
+      display: flex; align-items: center; justify-content: center; font-size: 8rem; margin-bottom: 30px;
+    }
+    .options { display: flex; gap: 15px; flex-wrap: wrap; justify-content: center; }
+    .option {
+      padding: 15px 25px; border: 2px solid #E5E7EB; border-radius: 12px;
+      cursor: pointer; transition: all 0.2s; font-size: 1.1rem;
+    }
+    .option:hover { border-color: #F59E0B; background: #FEF3C7; }
+    .option.correct { background: #D1FAE5; border-color: #10B981; }
+    .option.wrong { background: #FEE2E2; border-color: #EF4444; }
+    .feedback {
+      margin-top: 20px; padding: 15px 25px; border-radius: 10px; font-size: 1.1rem;
+    }
+    .feedback.correct { background: #D1FAE5; color: #065F46; }
+    .feedback.wrong { background: #FEE2E2; color: #991B1B; }
+    .progress { margin-top: 20px; color: #6B7280; font-size: 0.9rem; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; max-width: 400px; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; }
+    .btn-primary { background: #F59E0B; color: white; border: none; padding: 15px 35px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>😄 情绪识别测试</h1>
+      <div class="stat-value" id="progress">1/10</div>
+    </div>
+    
+    <div class="game-area" id="gameArea">
+      <p style="color:#6B7280; margin-bottom:20px;">图片中的人物是什么情绪？</p>
+      <div class="face-display" id="faceDisplay">😊</div>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback" style="display:none;"></div>
+    </div>
+  </div>
+  
+  <div class="overlay" id="resultOverlay">
+    <div class="overlay-card">
+      <h2>测试完成！</h2>
+      <div class="result-grid">
+        <div class="result-item"><div>正确数</div><div style="font-size:1.5rem;font-weight:bold;" id="correctCount">0</div></div>
+        <div class="result-item"><div>准确率</div><div style="font-size:1.5rem;font-weight:bold;" id="accuracy">0%</div></div>
+      </div>
+      <button class="btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    const emotions = [
+      { id: 'happy', emoji: '😊', label: '开心' },
+      { id: 'sad', emoji: '😢', label: '难过' },
+      { id: 'angry', emoji: '😠', label: '生气' },
+      { id: 'scared', emoji: '😨', label: '害怕' },
+      { id: 'surprised', emoji: '😲', label: '惊讶' },
+      { id: 'neutral', emoji: '😐', label: '平静' }
+    ];
+    
+    let state = { childId: null, currentTrial: 0, totalTrials: 10, correct: 0, trials: [], answered: false };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+    
+    function nextTrial() {
+      if (state.currentTrial >= state.totalTrials) { showResults(); return; }
+      
+      state.answered = false;
+      document.getElementById('progress').textContent = `${state.currentTrial + 1}/${state.totalTrials}`;
+      document.getElementById('feedback').style.display = 'none';
+      
+      // 选择目标情绪
+      const target = emotions[Math.floor(Math.random() * emotions.length)];
+      document.getElementById('faceDisplay').textContent = target.emoji;
+      
+      // 生成选项
+      const options = shuffle([target, ...shuffle([...emotions].filter(e => e.id !== target.id)).slice(0, 3))]);
+      document.getElementById('options').innerHTML = options.map(opt => 
+        `<div class="option" onclick="selectOption('${opt.id}', '${opt.label}', '${target.id}')">${opt.label}</div>`
+      ).join('');
+    }
+    
+    function selectOption(selectedId, selectedLabel, correctId) {
+      if (state.answered) return;
+      state.answered = true;
+      
+      const isCorrect = selectedId === correctId;
+      if (isCorrect) state.correct++;
+      state.trials.push({ selected: selectedId, correct: correctId, correct: isCorrect });
+      
+      const options = document.querySelectorAll('.option');
+      options.forEach(opt => {
+        if (opt.textContent === selectedLabel) {
+          opt.classList.add(isCorrect ? 'correct' : 'wrong');
+        }
+        if (!isCorrect && opt.textContent === emotions.find(e => e.id === correctId).label) {
+          opt.classList.add('correct');
+        }
+        opt.onclick = null;
+      });
+      
+      const feedback = document.getElementById('feedback');
+      feedback.style.display = 'block';
+      feedback.className = 'feedback ' + (isCorrect ? 'correct' : 'wrong');
+      feedback.textContent = isCorrect ? '正确！😊' : `不对，是"${emotions.find(e => e.id === correctId).label}"`;
+      
+      state.currentTrial++;
+      setTimeout(nextTrial, 1500);
+    }
+    
+    function showResults() {
+      document.getElementById('correctCount').textContent = state.correct;
+      document.getElementById('accuracy').textContent = Math.round(state.correct / state.totalTrials * 100) + '%';
+      document.getElementById('resultOverlay').style.display = 'flex';
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'emotion_recognition',
+            score: { total: state.correct, accuracy: (state.correct / state.totalTrials).toFixed(2) },
+            metrics: { trials: state.trials, totalTrials: state.totalTrials, completed: true },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    nextTrial();
+  </script>
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>情绪选择器 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #F59E0B, #FBBF24); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      text-align: center; padding: 30px; background: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-header h1 { font-size: 1.8rem; color: #111827; margin-bottom: 10px; }
+    .game-header p { color: #6B7280; }
+    .emotion-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 15px;
+      padding: 20px; background: white; border-radius: 16px;
+    }
+    .emotion-card {
+      aspect-ratio: 1; border-radius: 16px; cursor: pointer; transition: transform 0.2s;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+    }
+    .emotion-card:hover { transform: scale(1.05); }
+    .emotion-card .emoji { font-size: 3rem; margin-bottom: 5px; }
+    .emotion-card .label { font-size: 0.9rem; color: #6B7280; }
+    .emotion-card.happy { background: #FEF3C7; }
+    .emotion-card.sad { background: #DBEAFE; }
+    .emotion-card.angry { background: #FEE2E2; }
+    .emotion-card.scared { background: #E5E7EB; }
+    .emotion-card.calm { background: #D1FAE5; }
+    .emotion-card.excited { background: #FCE7F3; }
+    .result { margin-top: 20px; padding: 20px; background: white; border-radius: 16px; text-align: center; }
+    .result .emoji { font-size: 4rem; margin-bottom: 10px; }
+    .result .message { font-size: 1.1rem; color: #111827; }
+    .controls { margin-top: 20px; text-align: center; }
+    .btn { background: white; color: #F59E0B; border: none; padding: 12px 25px; border-radius: 10px; cursor: pointer; }
+    .overlay {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+      align-items: center; justify-content: center; z-index: 100;
+    }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; max-width: 400px; }
+    .btn-primary { background: #F59E0B; color: white; padding: 15px 35px; font-size: 1.1rem; }
+    .btn-primary:hover { background: #D97706; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>😊 情绪选择器</h1>
+      <p>你现在感觉怎么样？</p>
+    </div>
+    
+    <div class="emotion-grid" id="emotionGrid">
+      <div class="emotion-card happy" onclick="selectEmotion('happy', '开心')">
+        <div class="emoji">😊</div><div class="label">开心</div>
+      </div>
+      <div class="emotion-card sad" onclick="selectEmotion('sad', '难过')">
+        <div class="emoji">😢</div><div class="label">难过</div>
+      </div>
+      <div class="emotion-card angry" onclick="selectEmotion('angry', '生气')">
+        <div class="emoji">😠</div><div class="label">生气</div>
+      </div>
+      <div class="emotion-card scared" onclick="selectEmotion('scared', '害怕')">
+        <div class="emoji">😨</div><div class="label">害怕</div>
+      </div>
+      <div class="emotion-card calm" onclick="selectEmotion('calm', '平静')">
+        <div class="emoji">😌</div><div class="label">平静</div>
+      </div>
+      <div class="emotion-card excited" onclick="selectEmotion('excited', '兴奋')">
+        <div class="emoji">🤩</div><div class="label">兴奋</div>
+      </div>
+    </div>
+    
+    <div class="result" id="result" style="display:none;">
+      <div class="emoji" id="selectedEmoji">😊</div>
+      <div class="message" id="selectedMessage">你现在感觉开心！</div>
+    </div>
+    
+    <div class="controls">
+      <button class="btn" onclick="submitAndExit()">保存结果</button>
+      <button class="btn" onclick="window.location.href='/games/index.html'">返回</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    let state = { childId: null, selectedEmotion: null, selectedLabel: '', consecutiveNegative: 0 };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    function selectEmotion(emotion, label) {
+      state.selectedEmotion = emotion;
+      state.selectedLabel = label;
+      
+      document.getElementById('selectedEmoji').textContent = event.currentTarget.querySelector('.emoji').textContent;
+      document.getElementById('selectedMessage').textContent = `你现在感觉${label}！`;
+      document.getElementById('result').style.display = 'block';
+      
+      const messages = {
+        happy: '太好了！保持好心情！🌟',
+        sad: '没关系，难过是正常的。💙',
+        angry: '深呼吸，慢慢平静下来。🌿',
+        scared: '不用怕，你很安全。🛡️',
+        calm: '保持平静，很好！☀️',
+        excited: '兴奋的感觉真棒！🎉'
+      };
+      document.getElementById('selectedMessage').textContent = messages[emotion];
+    }
+    
+    async function submitAndExit() {
+      if (!state.selectedEmotion) { alert('请先选择你的情绪'); return; }
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'emotion_picker',
+            score: { emotion: state.selectedEmotion, label: state.selectedLabel },
+            metrics: { lastEmotion: state.selectedEmotion, completed: true },
+            risk_flags: []
+          })
+        });
+        alert('结果已保存！');
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+  </script>
+</body>
+</html>

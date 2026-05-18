@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>社交决策测试 - CareTrack</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: -apple-system, sans-serif; background: linear-gradient(135deg, #10B981, #34D399); min-height: 100vh; }
+    .container { max-width: 700px; margin: 0 auto; padding: 20px; }
+    .game-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 20px; background: white; border-radius: 16px; margin-bottom: 20px;
+    }
+    .game-area { background: white; border-radius: 16px; padding: 30px; min-height: 450px; }
+    .scenario {
+      background: #F3F4F6; padding: 25px; border-radius: 12px; margin-bottom: 25px;
+    }
+    .scenario-title { font-size: 1.1rem; font-weight: bold; color: #111827; margin-bottom: 10px; }
+    .scenario-desc { color: #6B7280; line-height: 1.6; }
+    .scenario-icon { font-size: 3rem; text-align: center; margin-bottom: 15px; }
+    .options { display: flex; flex-direction: column; gap: 12px; }
+    .option {
+      padding: 18px 20px; border: 2px solid #E5E7EB; border-radius: 12px;
+      cursor: pointer; transition: all 0.2s; text-align: left;
+    }
+    .option:hover { border-color: #10B981; background: #D1FAE5; }
+    .option .choice-label {
+      display: inline-block; background: #10B981; color: white; 
+      padding: 2px 10px; border-radius: 10px; font-size: 0.8rem; margin-right: 10px;
+    }
+    .option .choice-text { color: #374151; }
+    .progress { text-align: center; color: #6B7280; margin-top: 20px; }
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none; align-items: center; justify-content: center; z-index: 100; }
+    .overlay-card { background: white; padding: 40px; border-radius: 20px; text-align: center; }
+    .result-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin: 20px 0; }
+    .result-item { background: #F3F4F6; padding: 15px; border-radius: 10px; }
+    .btn-primary { background: #10B981; color: white; border: none; padding: 15px 35px; border-radius: 10px; font-size: 1.1rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="game-header">
+      <h1>🤝 社交决策测试</h1>
+      <span id="progress">1/8</span>
+    </div>
+    
+    <div class="game-area" id="gameArea"></div>
+  </div>
+  
+  <div class="overlay" id="resultOverlay">
+    <div class="overlay-card">
+      <h2>测试完成！</h2>
+      <div class="result-grid">
+        <div class="result-item"><div>亲社会选择</div><div style="font-size:1.5rem;font-weight:bold;" id="prosocialCount">0</div></div>
+        <div class="result-item"><div>亲社会率</div><div style="font-size:1.5rem;font-weight:bold;" id="prosocialRate">0%</div></div>
+      </div>
+      <button class="btn-primary" onclick="submitAndExit()">保存结果</button>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = 'http://127.0.0.1:3001/api';
+    const scenarios = [
+      { id: 'sharing', icon: '🎁', title: '分享玩具', desc: '你有一个很喜欢的玩具，朋友想借去玩。', 
+        options: [
+          { text: '分享给他，约定好归还时间', prosocial: true },
+          { text: '拒绝，不想借出去', prosocial: false },
+          { text: '等他先分享他的玩具', prosocial: false }
+        ]
+      },
+      { id: 'helping', icon: '🤲', title: '帮助他人', desc: '看到有小朋友摔倒哭了。', 
+        options: [
+          { text: '跑过去安慰他', prosocial: true },
+          { text: '告诉老师来帮忙', prosocial: true },
+          { text: '继续玩自己的', prosocial: false }
+        ]
+      },
+      { id: 'waiting', icon: '⏰', title: '学会等待', desc: '在游乐场，你想玩的秋千有人在玩。', 
+        options: [
+          { text: '耐心等待，轮到自己', prosocial: true },
+          { text: '去玩其他项目', prosocial: true },
+          { text: '抢过来玩', prosocial: false }
+        ]
+      },
+      { id: 'taking_turns', icon: '🔄', title: '轮流', desc: '和小朋友一起搭积木，你想搭的和她想搭的不一样。', 
+        options: [
+          { text: '轮流来，你先搭一个我再搭', prosocial: true },
+          { text: '一起搭一个特别的', prosocial: true },
+          { text: '必须按我的想法搭', prosocial: false }
+        ]
+      },
+      { id: 'apologizing', icon: '🙇', title: '道歉', desc: '不小心碰到了别人。', 
+        options: [
+          { text: '马上说对不起', prosocial: true },
+          { text: '说对不起并问他有没有受伤', prosocial: true },
+          { text: '装作没看见走开', prosocial: false }
+        ]
+      },
+      { id: 'including', icon: '👋', title: '接纳', desc: '看到有小朋友一个人站着，没人和他玩。', 
+        options: [
+          { text: '走过去邀请他一起玩', prosocial: true },
+          { text: '告诉老师或叫其他朋友一起来', prosocial: true },
+          { text: '不关我的事', prosocial: false }
+        ]
+      },
+      { id: 'sharing_food', icon: '🍪', title: '分享食物', desc: '你带了美味的饼干，看到朋友没有吃的。', 
+        options: [
+          { text: '分给他一些', prosocial: true },
+          { text: '问他要不要一起吃', prosocial: true },
+          { text: '藏起来自己吃', prosocial: false }
+        ]
+      },
+      { id: 'comforting', icon: '💕', title: '安慰', desc: '朋友比赛输了很难过。', 
+        options: [
+          { text: '拍拍他的肩，说没关系', prosocial: true },
+          { text: '说下次一定会赢', prosocial: true },
+          { text: '嘲笑他输了', prosocial: false }
+        ]
+      }
+    ];
+    
+    let state = { childId: null, currentTrial: 0, prosocialCount: 0, trials: [], answered: false };
+    
+    const urlParams = new URLSearchParams(window.location.search);
+    state.childId = urlParams.get('childId');
+    
+    function shuffle(array) {
+      for (let i = array.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [array[i], array[j]] = [array[j], array[i]];
+      }
+      return array;
+    }
+    
+    function nextTrial() {
+      if (state.currentTrial >= 8) { showResults(); return; }
+      state.answered = false;
+      
+      const scenario = scenarios[state.currentTrial];
+      const shuffled = shuffle([...scenario.options]);
+      
+      document.getElementById('progress').textContent = `${state.currentTrial + 1}/8`;
+      document.getElementById('gameArea').innerHTML = `
+        <div class="scenario">
+          <div class="scenario-icon">${scenario.icon}</div>
+          <div class="scenario-title">${scenario.title}</div>
+          <div class="scenario-desc">${scenario.desc}</div>
+        </div>
+        <div class="scenario-question">你觉得应该怎么做？</div>
+        <div class="options">
+          ${shuffled.map((opt, i) => `
+            <div class="option" onclick="selectOption(${opt.prosocial ? 1 : 0})">
+              <span class="choice-label">${String.fromCharCode(65 + i)}</span>
+              <span class="choice-text">${opt.text}</span>
+            </div>
+          `).join('')}
+        </div>
+      `;
+    }
+    
+    function selectOption(isProsocial) {
+      if (state.answered) return;
+      state.answered = true;
+      if (isProsocial) state.prosocialCount++;
+      state.trials.push({ prosocial: isProsocial });
+      state.currentTrial++;
+      setTimeout(nextTrial, 1000);
+    }
+    
+    function showResults() {
+      document.getElementById('prosocialCount').textContent = state.prosocialCount + '/8';
+      document.getElementById('prosocialRate').textContent = Math.round(state.prosocialCount / 8 * 100) + '%';
+      document.getElementById('resultOverlay').style.display = 'flex';
+    }
+    
+    async function submitAndExit() {
+      try {
+        await fetch(`${API_BASE}/games/submit`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            child_id: state.childId,
+            game_type: 'social_decision',
+            score: { total: state.prosocialCount, prosocialRate: (state.prosocialCount / 8).toFixed(2) },
+            metrics: { trials: state.trials, completed: true },
+            risk_flags: []
+          })
+        });
+        window.location.href = '/games/index.html';
+      } catch (error) {
+        alert('保存失败: ' + error.message);
+      }
+    }
+    
+    nextTrial();
+  </script>
+</body>
+</html>

@@ -85,6 +85,35 @@ services:
     networks:
       - caretrack-network
 
+  # Backend API - Node.js 后端服务
+  backend:
+    build: ./backend
+    container_name: caretrack-backend
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_LOCAL_PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=${NODE_ENV:-production}
+      - PORT=${BACKEND_PORT:-3001}
+      - POSTGRES_HOST=${POSTGRES_HOST:-postgres}
+      - POSTGRES_PORT=${POSTGRES_PORT:-5432}
+      - POSTGRES_USER=${POSTGRES_USER:-caretrack}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-caretrack}
+      - POSTGRES_DB=${POSTGRES_DB:-caretrack}
+      - JWT_SECRET=${JWT_SECRET:-caretrack-secret-key-2026}
+      - JWT_EXPIRES=${JWT_EXPIRES:-7d}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - caretrack-network
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3001/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
   # Ollama - 本地 LLM (可选，取消注释启用)
   # ollama:
   #   image: ollama/ollama:latest
